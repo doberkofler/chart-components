@@ -18,6 +18,6 @@
 	"hooks": {
 		"before:init": "pnpm run verify",
 		"after:bump": "pnpm run create-changelog",
-		"before:git:commit": "git add CHANGELOG.md"
+		"before:git:release": "git add CHANGELOG.md"
 	}
 }
