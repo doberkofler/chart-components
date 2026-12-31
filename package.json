@@ -1,6 +1,6 @@
 {
 	"name": "windows_style_cpu_usage_chart_component",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"description": "Reusable, lightweight chart component that mimics the Windows Task Manager style.",
 	"bugs": {
 		"url": "https://github.com/doberkofler/chart-components/issues"
