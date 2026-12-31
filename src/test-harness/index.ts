@@ -1,5 +1,5 @@
 /* istanbul ignore file */
-import type {ChartInstance, DataPoint} from './types';
+import {type ChartInstance, type DataPoint} from './types';
 import {StateManager} from './state';
 import {createChart, destroyChart} from './chart-factory';
 import {setupResizeHandles} from './resize-manager';
@@ -21,7 +21,7 @@ let intervalId: ReturnType<typeof setInterval> | undefined;
 const data: DataPoint[] = [];
 
 const stopDataLoop = (): void => {
-	if (intervalId) {
+	if (intervalId !== undefined) {
 		clearInterval(intervalId);
 		intervalId = undefined;
 	}
@@ -38,7 +38,9 @@ const startDataLoop = (): ReturnType<typeof setInterval> | undefined => {
 };
 
 const initChart = (): void => {
-	if (!chartHost) return;
+	if (!chartHost) {
+		return;
+	}
 
 	destroyChart(currentChart, chartHost);
 
@@ -56,7 +58,7 @@ const initChart = (): void => {
 	}
 
 	const currentSettings = stateManager.getChartSettings(stateManager.activeChartType);
-	currentSettings.debug = stateManager.globalDebug;
+	currentSettings['debug'] = stateManager.globalDebug;
 	if (settingsEditor) {
 		settingsEditor.value = JSON.stringify(currentSettings, undefined, 2);
 	}
@@ -94,7 +96,13 @@ stateManager.onChange(() => {
 if (toggleButton) {
 	toggleButton.addEventListener('click', () => {
 		if (dataDisplay) {
-			intervalId = handlers.handleToggle(stateManager, toggleButton, dataDisplay, intervalId, startDataLoop, stopDataLoop);
+			intervalId = handlers.handleToggle(stateManager, {
+				toggleButton,
+				dataDisplay,
+				intervalId,
+				startDataLoop,
+				stopDataLoop,
+			});
 		}
 	});
 }
@@ -102,7 +110,17 @@ if (toggleButton) {
 document.querySelector('#reset-config')?.addEventListener('click', () => {
 	intervalId = undefined;
 	if (chartHost && intervalInput && settingsEditor && dataDisplay && toggleButton) {
-		handlers.handleReset(stateManager, chartHost, intervalInput, settingsEditor, dataDisplay, toggleButton, stopDataLoop, initChart, data);
+		handlers.handleReset({
+			stateManager,
+			chartHost,
+			intervalInput,
+			settingsEditor,
+			dataDisplay,
+			toggleButton,
+			stopDataLoop,
+			initChart,
+			data,
+		});
 	}
 });
 
@@ -136,7 +154,7 @@ if (globalDebugInput && settingsEditor) {
 	});
 }
 
-for (const item of document.querySelectorAll('.nav-item')) {
+for (const item of document.querySelectorAll<HTMLElement>('.nav-item')) {
 	item.addEventListener('click', (event) => {
 		if (settingsEditor) {
 			handlers.handleNavClick(event, stateManager, settingsEditor, initChart);
@@ -152,9 +170,8 @@ if (settingsEditor) {
 	settingsEditor.value = JSON.stringify(stateManager.getChartSettings(stateManager.activeChartType), undefined, 2);
 }
 
-for (const item of document.querySelectorAll('.nav-item')) {
-	const element = item as HTMLElement;
-	element.classList.toggle('active', element.dataset.chart === stateManager.activeChartType);
+for (const item of document.querySelectorAll<HTMLElement>('.nav-item')) {
+	item.classList.toggle('active', item.dataset['chart'] === stateManager.activeChartType);
 }
 
 initChart();

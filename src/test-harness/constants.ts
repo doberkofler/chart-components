@@ -1,4 +1,4 @@
-import type {AppState, ContainerSize} from './types';
+import {type AppState, type ContainerSize} from './types';
 
 /**
  * LocalStorage key used to persist application state

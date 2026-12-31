@@ -3,6 +3,8 @@
  * Renders time series data as green bars scrolling right-to-left
  */
 
+import {debugLog} from './logger.ts';
+
 /**
  * Data point in time series
  */
@@ -91,8 +93,8 @@ type PartialChartOptions = Partial<ChartOptions>;
  * @public
  */
 export class NTChart {
-	private ctx: CanvasRenderingContext2D;
-	private canvas: HTMLCanvasElement;
+	private readonly ctx: CanvasRenderingContext2D;
+	private readonly canvas: HTMLCanvasElement;
 	private options: ChartOptions;
 	private data: DataPoint[] = [];
 	private width = 0;
@@ -143,7 +145,7 @@ export class NTChart {
 
 		this.options = {...this.defaultOptions, ...options};
 
-		this._init();
+		this.init();
 	}
 
 	/**
@@ -151,8 +153,8 @@ export class NTChart {
 	 *
 	 * @private
 	 */
-	private _init(): void {
-		this._resize();
+	private init(): void {
+		this.resize();
 
 		// Handle automatic resizing if dimensions are not fixed
 		if (this.options.width === undefined || this.options.height === undefined) {
@@ -208,7 +210,7 @@ export class NTChart {
 	 *
 	 * @private
 	 */
-	private _resize(): void {
+	private resize(): void {
 		const dpr = window.devicePixelRatio || 1;
 		const rect = this.canvas.getBoundingClientRect();
 
@@ -228,7 +230,7 @@ export class NTChart {
 	 * @private
 	 * @returns Plot area metrics
 	 */
-	private _getPlotArea(): PlotArea {
+	private getPlotArea(): PlotArea {
 		const padding = 10;
 		const yLabelWidth = this.options.yAxisLabel ? 30 : 10;
 		const xLabelHeight = this.options.xAxisLabel ? 20 : 10;
@@ -260,45 +262,45 @@ export class NTChart {
 	 * @public
 	 */
 	public render(): void {
-		this._resize();
-		this._renderBackground();
+		this.resize();
+		this.renderBackground();
 
-		const plotArea = this._getPlotArea();
-		const {yMin, yRange} = this._getYScale();
-		const {visible, barStep, maxBars} = this._getVisibleData(plotArea.plotWidth);
+		const plotArea = this.getPlotArea();
+		const {yMin, yRange} = this.getYScale();
+		const {visible, barStep, maxBars} = this.getVisibleData(plotArea.plotWidth);
 
 		/* istanbul ignore next */
 		if (this.options.debug) {
-			this._logRenderStats(plotArea, barStep, maxBars, visible);
+			this.logRenderStats(plotArea, barStep, maxBars, visible);
 		}
 
 		if (this.options.gridLines) {
-			this._renderGrid(plotArea);
+			this.renderGrid(plotArea);
 		}
 
-		this._renderBars(visible, plotArea, yMin, yRange, barStep);
+		this.renderBars({visible, plotArea, yMin, yRange, barStep});
 
 		if (this.options.border) {
-			this._renderBorder();
+			this.renderBorder();
 		}
 
-		this._renderLabels();
+		this.renderLabels();
 	}
 
-	private _renderBackground(): void {
+	private renderBackground(): void {
 		this.ctx.clearRect(0, 0, this.width, this.height);
 		this.ctx.fillStyle = this.options.backgroundColor;
 		this.ctx.fillRect(0, 0, this.width, this.height);
 	}
 
-	private _getYScale(): {yMin: number; yMax: number; yRange: number} {
+	private getYScale(): {yMin: number; yMax: number; yRange: number} {
 		const yMax = this.options.yMax === 'auto' ? Math.max(...this.data.map((d) => d.value), 1) : this.options.yMax;
-		const yMin = this.options.yMin;
+		const {yMin} = this.options;
 		const yRange = yMax - yMin;
 		return {yMin, yMax, yRange};
 	}
 
-	private _getVisibleData(plotWidth: number): {visible: DataPoint[]; barStep: number; maxBars: number} {
+	private getVisibleData(plotWidth: number): {visible: DataPoint[]; barStep: number; maxBars: number} {
 		const barStep = this.options.barWidth + this.options.gapWidth;
 		const maxBars = Math.max(0, Math.floor(plotWidth / barStep));
 
@@ -311,7 +313,7 @@ export class NTChart {
 		return {visible, barStep, maxBars};
 	}
 
-	private _renderGrid(plotArea: PlotArea): void {
+	private renderGrid(plotArea: PlotArea): void {
 		const {plotX, plotY, plotWidth, plotHeight} = plotArea;
 		this.ctx.strokeStyle = this.options.gridColor;
 		this.ctx.lineWidth = this.options.gridLineWidth;
@@ -336,11 +338,14 @@ export class NTChart {
 		}
 	}
 
-	private _renderBars(visible: DataPoint[], plotArea: PlotArea, yMin: number, yRange: number, barStep: number): void {
+	private renderBars(params: {visible: DataPoint[]; plotArea: PlotArea; yMin: number; yRange: number; barStep: number}): void {
+		const {visible, plotArea, yMin, yRange, barStep} = params;
 		const {plotX, plotY, plotWidth, plotHeight} = plotArea;
 		this.ctx.fillStyle = this.options.barColor;
 
-		if (visible.length === 0) return;
+		if (visible.length === 0) {
+			return;
+		}
 
 		for (const [i, d] of visible.entries()) {
 			const barIndex = visible.length - 1 - i;
@@ -353,31 +358,23 @@ export class NTChart {
 		}
 	}
 
-	private _renderBorder(): void {
+	private renderBorder(): void {
 		this.ctx.strokeStyle = this.options.borderColor;
 		this.ctx.lineWidth = this.options.borderWidth;
 		const offset = this.options.borderWidth / 2;
 		this.ctx.strokeRect(offset, offset, this.width - this.options.borderWidth, this.height - this.options.borderWidth);
 	}
 
-	private _renderLabels(): void {
+	private renderLabels(): void {
 		if (this.options.yAxisLabel) {
+			const isLeft = this.options.yAxisPosition === 'left';
 			this.ctx.fillStyle = '#ffffff';
 			this.ctx.font = '12px monospace';
 			this.ctx.save();
-
-			if (this.options.yAxisPosition === 'left') {
-				this.ctx.translate(15, this.height / 2);
-				this.ctx.rotate(-Math.PI / 2);
-				this.ctx.textAlign = 'center';
-				this.ctx.fillText(this.options.yAxisLabel, 0, 0);
-			} else {
-				this.ctx.translate(this.width - 15, this.height / 2);
-				this.ctx.rotate(Math.PI / 2);
-				this.ctx.textAlign = 'center';
-				this.ctx.fillText(this.options.yAxisLabel, 0, 0);
-			}
-
+			this.ctx.translate(isLeft ? 15 : this.width - 15, this.height / 2);
+			this.ctx.rotate(isLeft ? -Math.PI / 2 : Math.PI / 2);
+			this.ctx.textAlign = 'center';
+			this.ctx.fillText(this.options.yAxisLabel, 0, 0);
 			this.ctx.restore();
 		}
 
@@ -390,27 +387,27 @@ export class NTChart {
 	}
 
 	/* istanbul ignore next */
-	private _logRenderStats(plotArea: PlotArea, barStep: number, maxBars: number, visible: DataPoint[]): void {
+	private logRenderStats(plotArea: PlotArea, barStep: number, maxBars: number, visible: DataPoint[]): void {
 		const {plotX, plotY, plotWidth, plotHeight} = plotArea;
 		const now = Date.now() / 1000;
 		const cutoff = now - this.options.timeWindow;
 
-		console.log('╔══════════════════════════════════════════════════════════');
-		console.log('║ NTChart.render()');
-		console.log(`║ plotX=${plotX.toString()}, plotY=${plotY.toString()}, plotWidth=${plotWidth.toString()}, plotHeight=${plotHeight.toString()}`);
-		console.log(`║ barWidth=${this.options.barWidth.toString()}, gapWidth=${this.options.gapWidth.toString()}, barStep=${barStep.toString()}`);
-		console.log(`║ maxBars=${maxBars.toString()}`);
-		console.log(`║ data.length=${this.data.length.toString()}, visible.length=${visible.length.toString()}`);
-		console.log(`║ now=${now.toFixed(3)}, cutoff=${cutoff.toFixed(3)}`);
-		console.log('║ Drawing bars:');
+		debugLog('╔══════════════════════════════════════════════════════════');
+		debugLog('║ NTChart.render()');
+		debugLog(`║ plotX=${plotX.toString()}, plotY=${plotY.toString()}, plotWidth=${plotWidth.toString()}, plotHeight=${plotHeight.toString()}`);
+		debugLog(`║ barWidth=${this.options.barWidth.toString()}, gapWidth=${this.options.gapWidth.toString()}, barStep=${barStep.toString()}`);
+		debugLog(`║ maxBars=${maxBars.toString()}`);
+		debugLog(`║ data.length=${this.data.length.toString()}, visible.length=${visible.length.toString()}`);
+		debugLog(`║ now=${now.toFixed(3)}, cutoff=${cutoff.toFixed(3)}`);
+		debugLog('║ Drawing bars:');
 
 		for (const [i, d] of visible.entries()) {
 			const barIndex = visible.length - 1 - i;
 			const xPos = plotX + plotWidth - barStep * (barIndex + 1);
 			const age = (now - d.timestamp).toFixed(2);
-			console.log(`║   [${i.toString()}] barIndex=${barIndex.toString()}, xPos=${xPos.toFixed(1)}, value=${d.value.toFixed(1)}, age=${age}s`);
+			debugLog(`║   [${i.toString()}] barIndex=${barIndex.toString()}, xPos=${xPos.toFixed(1)}, value=${d.value.toFixed(1)}, age=${age}s`);
 		}
-		console.log('╚══════════════════════════════════════════════════════════');
+		debugLog('╚══════════════════════════════════════════════════════════');
 	}
 
 	/**

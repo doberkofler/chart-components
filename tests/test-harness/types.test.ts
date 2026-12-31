@@ -28,6 +28,7 @@ describe('ContainerSizeSchema', () => {
 			left: 'calc(50% - 200px)',
 		};
 		const result = ContainerSizeSchema.safeParse(validSize);
+
 		expect(result.success).toBe(true);
 	});
 
@@ -37,6 +38,7 @@ describe('ContainerSizeSchema', () => {
 			height: '300px',
 		};
 		const result = ContainerSizeSchema.safeParse(invalidSize);
+
 		expect(result.success).toBe(false);
 	});
 
@@ -48,6 +50,7 @@ describe('ContainerSizeSchema', () => {
 			left: 'calc(50% - 200px)',
 		};
 		const result = ContainerSizeSchema.safeParse(invalidSize);
+
 		expect(result.success).toBe(false);
 	});
 
@@ -59,6 +62,7 @@ describe('ContainerSizeSchema', () => {
 			left: 'calc(50% - 200px)',
 		};
 		const result = ContainerSizeSchema.safeParse(validSize);
+
 		expect(result.success).toBe(true);
 	});
 });
@@ -66,29 +70,34 @@ describe('ContainerSizeSchema', () => {
 describe('ChartTypeSchema', () => {
 	it('should validate cpu-gauge', () => {
 		const result = ChartTypeSchema.safeParse('cpu-gauge');
+
 		expect(result.success).toBe(true);
 		expect(result.data).toBe('cpu-gauge');
 	});
 
 	it('should validate cpu-history', () => {
 		const result = ChartTypeSchema.safeParse('cpu-history');
+
 		expect(result.success).toBe(true);
 		expect(result.data).toBe('cpu-history');
 	});
 
 	it('should validate nt-chart', () => {
 		const result = ChartTypeSchema.safeParse('nt-chart');
+
 		expect(result.success).toBe(true);
 		expect(result.data).toBe('nt-chart');
 	});
 
 	it('should reject invalid chart types', () => {
 		const result = ChartTypeSchema.safeParse('invalid-chart');
+
 		expect(result.success).toBe(false);
 	});
 
 	it('should reject numbers', () => {
 		const result = ChartTypeSchema.safeParse(123);
+
 		expect(result.success).toBe(false);
 	});
 });
@@ -97,6 +106,7 @@ describe('AppStateSchema', () => {
 	it('should validate a correct app state', () => {
 		const state = createValidState();
 		const result = AppStateSchema.safeParse(state);
+
 		expect(result.success).toBe(true);
 	});
 
@@ -105,6 +115,7 @@ describe('AppStateSchema', () => {
 		for (const chartType of chartTypes) {
 			const state = createValidState({activeChartType: chartType});
 			const result = AppStateSchema.safeParse(state);
+
 			expect(result.success).toBe(true);
 		}
 	});
@@ -112,30 +123,35 @@ describe('AppStateSchema', () => {
 	it('should reject negative interval', () => {
 		const state = createValidState({interval: -100});
 		const result = AppStateSchema.safeParse(state);
+
 		expect(result.success).toBe(false);
 	});
 
 	it('should reject zero interval', () => {
 		const state = createValidState({interval: 0});
 		const result = AppStateSchema.safeParse(state);
+
 		expect(result.success).toBe(false);
 	});
 
 	it('should accept positive interval', () => {
 		const state = createValidState({interval: 100});
 		const result = AppStateSchema.safeParse(state);
+
 		expect(result.success).toBe(true);
 	});
 
 	it('should reject non-boolean globalDebug', () => {
 		const state = createValidState({globalDebug: 'true' as unknown as boolean});
 		const result = AppStateSchema.safeParse(state);
+
 		expect(result.success).toBe(false);
 	});
 
 	it('should accept empty chartSettings', () => {
 		const state = createValidState({chartSettings: {}});
 		const result = AppStateSchema.safeParse(state);
+
 		expect(result.success).toBe(true);
 	});
 
@@ -175,6 +191,7 @@ describe('AppStateSchema', () => {
 			},
 		});
 		const result = AppStateSchema.safeParse(state);
+
 		expect(result.success).toBe(true);
 	});
 
@@ -187,6 +204,7 @@ describe('AppStateSchema', () => {
 			},
 		});
 		const result = AppStateSchema.safeParse(state);
+
 		expect(result.success).toBe(true);
 	});
 
@@ -198,6 +216,7 @@ describe('AppStateSchema', () => {
 			},
 		});
 		const result = AppStateSchema.safeParse(state);
+
 		expect(result.success).toBe(false);
 	});
 });

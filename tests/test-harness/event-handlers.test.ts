@@ -1,10 +1,7 @@
-/* eslint-disable @typescript-eslint/unbound-method */
 import {describe, it, expect, vi, beforeEach, afterEach} from 'vitest';
-import type {StateManager} from '../../src/test-harness/state';
-import type {DataPoint, ChartInstance} from '../../src/test-harness/types';
-vi.mock('../../src/test-harness/chart-factory', () => ({
-	updateChart: vi.fn(),
-}));
+import {StateManager} from '../../src/test-harness/state';
+import {type ContainerSize, type DataPoint} from '../../src/test-harness/types';
+import {NTChart} from '../../src/lib/NTChart.ts';
 import {
 	handleSizeInput,
 	updateDataDisplay,
@@ -15,475 +12,453 @@ import {
 	handleNavClick,
 	handleToggle,
 	handleReset,
+	type ResetHandlerContext,
 } from '../../src/test-harness/event-handlers';
 
-describe('event-handlers', () => {
-	describe('handleSizeInput', () => {
-		it('should update container dimensions from inputs', () => {
-			const stateManager = {
-				setContainerSize: vi.fn(),
-				activeChartType: 'cpu-gauge',
-			} as unknown as StateManager;
+vi.mock(import('../../src/test-harness/chart-factory'), () => ({
+	updateChart: vi.fn<(chart: unknown, point: DataPoint) => void>(),
+}));
 
-			const chartHost = document.createElement('div');
-			const widthInput = document.createElement('input');
-			widthInput.value = '500px';
-			const heightInput = document.createElement('input');
-			heightInput.value = '400px';
+const createStateManager = (): StateManager => {
+	localStorage.clear();
+	return new StateManager();
+};
 
-			handleSizeInput(stateManager, chartHost, widthInput, heightInput);
+const createResetContext = (stateManager: StateManager, size: ContainerSize | undefined): ResetHandlerContext => {
+	vi.spyOn(stateManager, 'getContainerSize').mockReturnValue(size);
+	vi.spyOn(stateManager, 'syncInputs');
+	const toggleButton = document.createElement('button');
+	toggleButton.textContent = 'Stop';
+	return {
+		stateManager,
+		chartHost: document.createElement('div'),
+		intervalInput: document.createElement('input'),
+		settingsEditor: document.createElement('textarea'),
+		dataDisplay: document.createElement('div'),
+		toggleButton,
+		stopDataLoop: vi.fn<() => void>(),
+		initChart: vi.fn<() => void>(),
+		data: [],
+	};
+};
 
-			expect(chartHost.style.width).toBe('500px');
-			expect(chartHost.style.height).toBe('400px');
-			expect(stateManager.setContainerSize).toHaveBeenCalled();
-		});
+describe('handleSizeInput', () => {
+	it('should update container dimensions from inputs', () => {
+		const stateManager = createStateManager();
+		const setContainerSizeSpy = vi.spyOn(stateManager, 'setContainerSize');
 
-		it('should handle empty width and height values', () => {
-			const stateManager = {
-				setContainerSize: vi.fn(),
-				activeChartType: 'cpu-gauge',
-			} as unknown as StateManager;
+		const chartHost = document.createElement('div');
+		const widthInput = document.createElement('input');
+		widthInput.value = '500px';
+		const heightInput = document.createElement('input');
+		heightInput.value = '400px';
 
-			const chartHost = document.createElement('div');
-			chartHost.style.width = '300px';
-			chartHost.style.height = '200px';
-			const widthInput = document.createElement('input');
-			widthInput.value = '';
-			const heightInput = document.createElement('input');
-			heightInput.value = '';
+		handleSizeInput(stateManager, chartHost, widthInput, heightInput);
 
-			handleSizeInput(stateManager, chartHost, widthInput, heightInput);
-
-			expect(chartHost.style.width).toBe('300px');
-			expect(chartHost.style.height).toBe('200px');
-		});
-	});
-
-	describe('handleSettingsChange debug coverage', () => {
-		it('should handle debug flag update', () => {
-			const stateManager = {
-				setChartSettings: vi.fn(),
-				activeChartType: 'cpu-gauge',
-				setGlobalDebug: vi.fn(),
-			} as unknown as StateManager;
-
-			const settingsEditor = document.createElement('textarea');
-			settingsEditor.value = '{"debug": false}';
-			const globalDebugInput = document.createElement('input');
-			globalDebugInput.checked = true;
-			const initChart = vi.fn();
-
-			handleSettingsChange(stateManager, settingsEditor, globalDebugInput, initChart);
-
-			expect(stateManager.setGlobalDebug).toHaveBeenCalledWith(false);
-			expect(globalDebugInput.checked).toBe(false);
+		expect(chartHost.style.width).toBe('500px');
+		expect(chartHost.style.height).toBe('400px');
+		expect(setContainerSizeSpy).toHaveBeenCalledWith('cpu-gauge', {
+			width: '500px',
+			height: '400px',
+			top: '',
+			left: '',
 		});
 	});
 
-	describe('handleReset with manual loop control', () => {
-		it('should stop data loop and reset button text', () => {
-			const stateManager = {
-				resetToDefaults: vi.fn(),
-				interval: 1000,
-				activeChartType: 'cpu-gauge',
-				getChartSettings: vi.fn().mockReturnValue({}),
-				getContainerSize: vi.fn().mockReturnValue(void 0),
-				syncInputs: vi.fn(),
-			} as unknown as StateManager;
+	it('should handle empty width and height values', () => {
+		const stateManager = createStateManager();
 
-			const chartHost = document.createElement('div');
-			const intervalInput = document.createElement('input');
-			const settingsEditor = document.createElement('textarea');
-			const dataDisplay = document.createElement('div');
-			const toggleButton = document.createElement('button');
-			toggleButton.textContent = 'Stop';
-			const stopDataLoop = vi.fn();
-			const initChart = vi.fn();
-			const data: DataPoint[] = [];
+		const chartHost = document.createElement('div');
+		chartHost.style.width = '300px';
+		chartHost.style.height = '200px';
+		const widthInput = document.createElement('input');
+		widthInput.value = '';
+		const heightInput = document.createElement('input');
+		heightInput.value = '';
 
-			handleReset(stateManager, chartHost, intervalInput, settingsEditor, dataDisplay, toggleButton, stopDataLoop, initChart, data);
+		handleSizeInput(stateManager, chartHost, widthInput, heightInput);
 
-			expect(stopDataLoop).toHaveBeenCalled();
-			expect(toggleButton.textContent).toBe('Start');
-		});
+		expect(chartHost.style.width).toBe('300px');
+		expect(chartHost.style.height).toBe('200px');
+	});
+});
+
+describe('handleSettingsChange debug coverage', () => {
+	it('should handle debug flag update', () => {
+		const stateManager = createStateManager();
+		vi.spyOn(stateManager, 'setChartSettings');
+		const setGlobalDebugSpy = vi.spyOn(stateManager, 'setGlobalDebug');
+
+		const settingsEditor = document.createElement('textarea');
+		settingsEditor.value = '{"debug": false}';
+		const globalDebugInput = document.createElement('input');
+		globalDebugInput.checked = true;
+		const initChart = vi.fn<() => void>();
+
+		handleSettingsChange(stateManager, settingsEditor, globalDebugInput, initChart);
+
+		expect(setGlobalDebugSpy).toHaveBeenCalledWith(false);
+		expect(globalDebugInput.checked).toBe(false);
+	});
+});
+
+describe('handleReset with manual loop control', () => {
+	it('should stop data loop and reset button text', () => {
+		const stateManager = createStateManager();
+		vi.spyOn(stateManager, 'resetToDefaults');
+		const context = createResetContext(stateManager, undefined);
+
+		handleReset(context);
+
+		expect(context.stopDataLoop).toHaveBeenCalledWith();
+		expect(context.toggleButton.textContent).toBe('Start');
 	});
 
-	describe('updateDataDisplay edge cases', () => {
-		it('should format and display data point', () => {
-			const dataDisplay = document.createElement('div');
-			const point: DataPoint = {timestamp: 1_700_000_000, value: 42.5};
-			updateDataDisplay(point, dataDisplay);
-			expect(dataDisplay.innerHTML).toContain('42.5%');
-		});
+	it('should stop data loop and reset minimal UI state', () => {
+		const stateManager = createStateManager();
+		vi.spyOn(stateManager, 'resetToDefaults');
+		const context = createResetContext(stateManager, undefined);
+
+		handleReset(context);
+
+		expect(context.stopDataLoop).toHaveBeenCalledWith();
+		expect(context.toggleButton.textContent).toBe('Start');
+	});
+});
+
+describe('updateDataDisplay edge cases', () => {
+	it('should format and display data point', () => {
+		const dataDisplay = document.createElement('div');
+		const point: DataPoint = {timestamp: 1_700_000_000, value: 42.5};
+
+		updateDataDisplay(point, dataDisplay);
+
+		expect(dataDisplay.innerHTML).toContain('42.5%');
+	});
+});
+
+describe('addDataPoint', () => {
+	it('should add data point and update chart', () => {
+		const data: DataPoint[] = [];
+		const dataDisplay = document.createElement('div');
+		const currentChart = undefined;
+
+		const result = addDataPoint(data, currentChart, dataDisplay);
+
+		expect(result).toBeDefined();
+		expect(result.value).toBeGreaterThanOrEqual(0);
+		expect(result.value).toBeLessThanOrEqual(100);
 	});
 
-	describe('addDataPoint', () => {
-		it('should add data point and update chart', () => {
-			const data: DataPoint[] = [];
-			const dataDisplay = document.createElement('div');
-			const currentChart = undefined;
+	it('should shift data when length exceeds 120', () => {
+		const data: DataPoint[] = Array.from({length: 120}, (_, i) => ({timestamp: i, value: i}));
+		const dataDisplay = document.createElement('div');
+		const currentChart = undefined;
 
-			const result = addDataPoint(data, currentChart, dataDisplay);
+		addDataPoint(data, currentChart, dataDisplay);
 
-			expect(result).toBeDefined();
-			expect(result.value).toBeGreaterThanOrEqual(0);
-			expect(result.value).toBeLessThanOrEqual(100);
-		});
-
-		it('should shift data when length exceeds 120', () => {
-			const data: DataPoint[] = Array.from({length: 120}, (_, i) => ({timestamp: i, value: i}));
-			const dataDisplay = document.createElement('div');
-			const currentChart = void 0;
-
-			addDataPoint(data, currentChart, dataDisplay);
-
-			expect(data.length).toBe(120);
-			expect(data[0]?.timestamp).toBe(1);
-		});
-
-		it('should update chart when currentChart is provided', async () => {
-			const {updateChart} = await import('../../src/test-harness/chart-factory');
-			const data: DataPoint[] = [];
-			const dataDisplay = document.createElement('div');
-			const currentChart = {} as ChartInstance;
-
-			addDataPoint(data, currentChart, dataDisplay);
-
-			expect(updateChart).toHaveBeenCalled();
-		});
+		expect(data).toHaveLength(120);
+		expect(data[0]?.timestamp).toBe(1);
 	});
 
-	describe('handleReset with manual loop control', () => {
-		it('should stop data loop and reset button text', () => {
-			const stateManager = {
-				resetToDefaults: vi.fn(),
-				interval: 1000,
-				activeChartType: 'cpu-gauge',
-				getChartSettings: vi.fn().mockReturnValue({}),
-				getContainerSize: vi.fn().mockReturnValue(void 0),
-				syncInputs: vi.fn(),
-			} as unknown as StateManager;
+	it('should update chart when currentChart is provided', async () => {
+		const {updateChart} = await import('../../src/test-harness/chart-factory');
+		const data: DataPoint[] = [];
+		const dataDisplay = document.createElement('div');
+		const currentChart = new NTChart(document.createElement('canvas'));
 
-			const chartHost = document.createElement('div');
-			const intervalInput = document.createElement('input');
-			const settingsEditor = document.createElement('textarea');
-			const dataDisplay = document.createElement('div');
-			const toggleButton = document.createElement('button');
-			toggleButton.textContent = 'Stop';
-			const stopDataLoop = vi.fn();
-			const initChart = vi.fn();
-			const data: DataPoint[] = [];
+		addDataPoint(data, currentChart, dataDisplay);
 
-			handleReset(stateManager, chartHost, intervalInput, settingsEditor, dataDisplay, toggleButton, stopDataLoop, initChart, data);
+		expect(updateChart).toHaveBeenCalledWith(currentChart, expect.objectContaining({timestamp: expect.any(Number), value: expect.any(Number)}));
+		currentChart.destroy();
+	});
+});
 
-			expect(stopDataLoop).toHaveBeenCalled();
-			expect(toggleButton.textContent).toBe('Start');
-		});
+describe('handleIntervalChange', () => {
+	it('should update interval and restart loop', () => {
+		const stateManager = createStateManager();
+		const setIntervalSpy = vi.spyOn(stateManager, 'setInterval');
+
+		const intervalInput = document.createElement('input');
+		intervalInput.value = '500';
+		const startDataLoop = vi.fn<() => ReturnType<typeof setInterval> | undefined>();
+
+		handleIntervalChange(stateManager, intervalInput, startDataLoop);
+
+		expect(setIntervalSpy).toHaveBeenCalledWith(500);
+		expect(startDataLoop).toHaveBeenCalledWith();
 	});
 
-	describe('handleIntervalChange', () => {
-		it('should update interval and restart loop', () => {
-			const stateManager = {
-				setInterval: vi.fn(),
-				state: {interval: 1000},
-			} as unknown as StateManager;
+	it('should fallback to state interval when input is not a number', () => {
+		const stateManager = createStateManager();
+		const setIntervalSpy = vi.spyOn(stateManager, 'setInterval');
 
-			const intervalInput = document.createElement('input');
-			intervalInput.value = '500';
-			const startDataLoop = vi.fn();
+		const intervalInput = document.createElement('input');
+		intervalInput.value = 'invalid';
+		const startDataLoop = vi.fn<() => ReturnType<typeof setInterval> | undefined>();
 
-			handleIntervalChange(stateManager, intervalInput, startDataLoop);
+		handleIntervalChange(stateManager, intervalInput, startDataLoop);
 
-			expect(stateManager.setInterval).toHaveBeenCalledWith(500);
-			expect(startDataLoop).toHaveBeenCalled();
-		});
+		expect(setIntervalSpy).toHaveBeenCalledWith(1000);
+		expect(startDataLoop).toHaveBeenCalledWith();
+	});
+});
 
-		it('should fallback to state interval when input is not a number', () => {
-			const stateManager = {
-				setInterval: vi.fn(),
-				state: {interval: 1000},
-			} as unknown as StateManager;
+describe('handleDebugToggle', () => {
+	it('should update debug state and reinit chart', () => {
+		const stateManager = createStateManager();
+		const setGlobalDebugSpy = vi.spyOn(stateManager, 'setGlobalDebug');
 
-			const intervalInput = document.createElement('input');
-			intervalInput.value = 'invalid';
-			const startDataLoop = vi.fn();
+		const globalDebugInput = document.createElement('input');
+		globalDebugInput.checked = true;
+		const settingsEditor = document.createElement('textarea');
+		const initChart = vi.fn<() => void>();
 
-			handleIntervalChange(stateManager, intervalInput, startDataLoop);
+		handleDebugToggle(stateManager, globalDebugInput, settingsEditor, initChart);
 
-			expect(stateManager.setInterval).toHaveBeenCalledWith(1000);
-			expect(startDataLoop).toHaveBeenCalled();
-		});
+		expect(setGlobalDebugSpy).toHaveBeenCalledWith(true);
+		expect(initChart).toHaveBeenCalledWith();
+	});
+});
+
+describe('handleSettingsChange', () => {
+	it('should parse and apply settings', () => {
+		const stateManager = createStateManager();
+		vi.spyOn(stateManager, 'setChartSettings');
+		vi.spyOn(stateManager, 'setGlobalDebug');
+
+		const settingsEditor = document.createElement('textarea');
+		settingsEditor.value = '{"backgroundColor": "#ff0000"}';
+		const initChart = vi.fn<() => void>();
+
+		handleSettingsChange(stateManager, settingsEditor, undefined, initChart);
+
+		expect(settingsEditor.style.borderColor).not.toBe('#444');
 	});
 
-	describe('handleDebugToggle', () => {
-		it('should update debug state and reinit chart', () => {
-			const stateManager = {
-				setGlobalDebug: vi.fn(),
-				globalDebug: false,
-				activeChartType: 'cpu-gauge',
-				getChartSettings: vi.fn().mockReturnValue({}),
-			} as unknown as StateManager;
+	it('should update debug input when settings contain debug flag', () => {
+		const stateManager = createStateManager();
+		vi.spyOn(stateManager, 'setChartSettings');
+		const setGlobalDebugSpy = vi.spyOn(stateManager, 'setGlobalDebug');
 
-			const globalDebugInput = document.createElement('input');
-			globalDebugInput.checked = true;
-			const settingsEditor = document.createElement('textarea');
-			const initChart = vi.fn();
+		const settingsEditor = document.createElement('textarea');
+		settingsEditor.value = '{"debug": true}';
+		const globalDebugInput = document.createElement('input');
+		const initChart = vi.fn<() => void>();
 
-			handleDebugToggle(stateManager, globalDebugInput, settingsEditor, initChart);
+		handleSettingsChange(stateManager, settingsEditor, globalDebugInput, initChart);
 
-			expect(stateManager.setGlobalDebug).toHaveBeenCalledWith(true);
-			expect(initChart).toHaveBeenCalled();
-		});
+		expect(setGlobalDebugSpy).toHaveBeenCalledWith(true);
+		expect(globalDebugInput.checked).toBe(true);
 	});
 
-	describe('handleSettingsChange', () => {
-		it('should parse and apply settings', () => {
-			const stateManager = {
-				setChartSettings: vi.fn(),
-				activeChartType: 'cpu-gauge',
-				setGlobalDebug: vi.fn(),
-			} as unknown as StateManager;
+	it('should handle invalid JSON gracefully', () => {
+		const stateManager = createStateManager();
+		vi.spyOn(stateManager, 'setChartSettings');
+		vi.spyOn(stateManager, 'setGlobalDebug');
 
-			const settingsEditor = document.createElement('textarea');
-			settingsEditor.value = '{"backgroundColor": "#ff0000"}';
-			const initChart = vi.fn();
+		const settingsEditor = document.createElement('textarea');
+		settingsEditor.value = 'invalid json{';
+		const initChart = vi.fn<() => void>();
 
-			handleSettingsChange(stateManager, settingsEditor, void 0, initChart);
+		handleSettingsChange(stateManager, settingsEditor, undefined, initChart);
 
-			expect(settingsEditor.style.borderColor).not.toBe('#444');
-		});
+		expect(settingsEditor.style.borderColor).toBe('var(--error-color)');
+	});
+});
 
-		it('should update debug input when settings contain debug flag', () => {
-			const stateManager = {
-				setChartSettings: vi.fn(),
-				activeChartType: 'cpu-gauge',
-				setGlobalDebug: vi.fn(),
-			} as unknown as StateManager;
+describe('handleNavClick', () => {
+	beforeEach(() => {
+		const navItem1 = document.createElement('button');
+		navItem1.className = 'nav-item active';
+		navItem1.dataset['chart'] = 'cpu-gauge';
+		document.body.append(navItem1);
 
-			const settingsEditor = document.createElement('textarea');
-			settingsEditor.value = '{"debug": true}';
-			const globalDebugInput = document.createElement('input');
-			const initChart = vi.fn();
-
-			handleSettingsChange(stateManager, settingsEditor, globalDebugInput, initChart);
-
-			expect(stateManager.setGlobalDebug).toHaveBeenCalledWith(true);
-			expect(globalDebugInput.checked).toBe(true);
-		});
-
-		it('should handle invalid JSON gracefully', () => {
-			const stateManager = {
-				setChartSettings: vi.fn(),
-				activeChartType: 'cpu-gauge',
-				setGlobalDebug: vi.fn(),
-			} as unknown as StateManager;
-
-			const settingsEditor = document.createElement('textarea');
-			settingsEditor.value = 'invalid json{';
-			const initChart = vi.fn();
-
-			handleSettingsChange(stateManager, settingsEditor, undefined, initChart);
-
-			expect(settingsEditor.style.borderColor).toBe('var(--error-color)');
-		});
+		const navItem2 = document.createElement('button');
+		navItem2.className = 'nav-item';
+		navItem2.dataset['chart'] = 'nt-chart';
+		document.body.append(navItem2);
 	});
 
-	describe('handleNavClick', () => {
-		beforeEach(() => {
-			const navItem1 = document.createElement('button');
-			navItem1.className = 'nav-item active';
-			navItem1.dataset.chart = 'cpu-gauge';
-			document.body.append(navItem1);
+	it('should switch chart type and update active classes', () => {
+		const stateManager = createStateManager();
+		const setActiveChartTypeSpy = vi.spyOn(stateManager, 'setActiveChartType');
 
-			const navItem2 = document.createElement('button');
-			navItem2.className = 'nav-item';
-			navItem2.dataset.chart = 'nt-chart';
-			document.body.append(navItem2);
-		});
+		const settingsEditor = document.createElement('textarea');
+		const initChart = vi.fn<() => void>();
 
-		afterEach(() => {
-			document.body.innerHTML = '';
-		});
+		const target = document.createElement('button');
+		target.dataset['chart'] = 'nt-chart';
+		const event = {currentTarget: target} as unknown as Event;
 
-		it('should switch chart type and update active classes', () => {
-			const stateManager = {
-				setActiveChartType: vi.fn(),
-				activeChartType: 'cpu-gauge',
-				getChartSettings: vi.fn().mockReturnValue({}),
-			} as unknown as StateManager;
+		handleNavClick(event, stateManager, settingsEditor, initChart);
 
-			const settingsEditor = document.createElement('textarea');
-			const initChart = vi.fn();
-
-			const target = document.createElement('button');
-			target.dataset.chart = 'nt-chart';
-			const event = {currentTarget: target} as unknown as Event;
-
-			handleNavClick(event, stateManager, settingsEditor, initChart);
-
-			expect(stateManager.setActiveChartType).toHaveBeenCalledWith('nt-chart');
-			expect(initChart).toHaveBeenCalled();
-		});
-
-		it('should not switch chart type when dataset chart is undefined', () => {
-			const stateManager = {
-				setActiveChartType: vi.fn(),
-				activeChartType: 'cpu-gauge',
-				getChartSettings: vi.fn().mockReturnValue({}),
-			} as unknown as StateManager;
-
-			const settingsEditor = document.createElement('textarea');
-			const initChart = vi.fn();
-
-			const target = document.createElement('button');
-			// No dataset.chart defined
-			const event = {currentTarget: target} as unknown as Event;
-
-			handleNavClick(event, stateManager, settingsEditor, initChart);
-
-			expect(stateManager.setActiveChartType).not.toHaveBeenCalled();
-			expect(initChart).not.toHaveBeenCalled();
-		});
+		expect(setActiveChartTypeSpy).toHaveBeenCalledWith('nt-chart');
+		expect(initChart).toHaveBeenCalledWith();
 	});
 
-	describe('handleToggle secondary', () => {
-		it('should handle missing intervalId', () => {
-			const stateManager = {} as StateManager;
-			const toggleButton = document.createElement('button');
-			const dataDisplay = document.createElement('div');
-			const startDataLoop = vi.fn().mockReturnValue(123);
-			const stopDataLoop = vi.fn();
+	it('should ignore non-button event targets', () => {
+		const stateManager = createStateManager();
+		const setActiveChartTypeSpy = vi.spyOn(stateManager, 'setActiveChartType');
 
-			const result = handleToggle(stateManager, toggleButton, dataDisplay, void 0, startDataLoop, stopDataLoop);
-			expect(result).toBe(123);
-		});
+		const settingsEditor = document.createElement('textarea');
+		const initChart = vi.fn<() => void>();
+
+		const target = document.createElement('div');
+		const event = {currentTarget: target} as unknown as Event;
+
+		handleNavClick(event, stateManager, settingsEditor, initChart);
+
+		expect(setActiveChartTypeSpy).not.toHaveBeenCalled();
+		expect(initChart).not.toHaveBeenCalled();
 	});
 
-	describe('handleToggle', () => {
-		it('should start loop when not running and return new interval id', () => {
-			const stateManager = {} as StateManager;
-			const toggleButton = document.createElement('button');
-			toggleButton.textContent = 'Start';
-			const dataDisplay = document.createElement('div');
-			const mockIntervalId = setTimeout(() => {
-				void 0;
-			}, 1000) as unknown as ReturnType<typeof setInterval>;
-			const startDataLoop = vi.fn().mockReturnValue(mockIntervalId);
-			const stopDataLoop = vi.fn();
+	it('should not switch chart type when dataset chart is undefined', () => {
+		const stateManager = createStateManager();
+		const setActiveChartTypeSpy = vi.spyOn(stateManager, 'setActiveChartType');
 
-			const result = handleToggle(stateManager, toggleButton, dataDisplay, undefined, startDataLoop, stopDataLoop);
+		const settingsEditor = document.createElement('textarea');
+		const initChart = vi.fn<() => void>();
 
-			expect(startDataLoop).toHaveBeenCalled();
-			expect(toggleButton.textContent).toBe('Stop');
-			expect(result).toBe(mockIntervalId);
+		const target = document.createElement('button');
+		const event = {currentTarget: target} as unknown as Event;
+
+		handleNavClick(event, stateManager, settingsEditor, initChart);
+
+		expect(setActiveChartTypeSpy).not.toHaveBeenCalled();
+		expect(initChart).not.toHaveBeenCalled();
+	});
+});
+
+describe('handleToggle secondary', () => {
+	it('should handle missing intervalId', () => {
+		const stateManager = createStateManager();
+		const toggleButton = document.createElement('button');
+		const dataDisplay = document.createElement('div');
+		const startDataLoop = vi.fn<() => ReturnType<typeof setInterval> | undefined>();
+		const stopDataLoop = vi.fn<() => void>();
+		const newIntervalId = setInterval(() => undefined, 1000);
+		startDataLoop.mockReturnValue(newIntervalId);
+
+		const result = handleToggle(stateManager, {
+			toggleButton,
+			dataDisplay,
+			intervalId: undefined,
+			startDataLoop,
+			stopDataLoop,
 		});
 
-		it('should stop loop when running and return undefined', () => {
-			const stateManager = {} as StateManager;
-			const toggleButton = document.createElement('button');
-			toggleButton.textContent = 'Stop';
-			const dataDisplay = document.createElement('div');
-			dataDisplay.innerHTML = '<span>test</span>';
-			const startDataLoop = vi.fn();
-			const stopDataLoop = vi.fn();
-			const intervalId = setTimeout(() => {
-				void 0;
-			}, 1000) as unknown as ReturnType<typeof setInterval>;
+		expect(result).toBe(newIntervalId);
+		clearInterval(newIntervalId);
+	});
+});
 
-			const result = handleToggle(stateManager, toggleButton, dataDisplay, intervalId, startDataLoop, stopDataLoop);
+describe('handleToggle', () => {
+	it('should start loop when not running and return new interval id', () => {
+		const stateManager = createStateManager();
+		const toggleButton = document.createElement('button');
+		toggleButton.textContent = 'Start';
+		const dataDisplay = document.createElement('div');
+		const mockIntervalId = setInterval(() => undefined, 1000);
+		const startDataLoop = vi.fn<() => ReturnType<typeof setInterval> | undefined>();
+		startDataLoop.mockReturnValue(mockIntervalId);
+		const stopDataLoop = vi.fn<() => void>();
 
-			expect(stopDataLoop).toHaveBeenCalled();
-			expect(toggleButton.textContent).toBe('Start');
-			expect(dataDisplay.innerHTML).toContain('data-placeholder');
-			expect(result).toBeUndefined();
+		const result = handleToggle(stateManager, {
+			toggleButton,
+			dataDisplay,
+			intervalId: undefined,
+			startDataLoop,
+			stopDataLoop,
 		});
+
+		expect(startDataLoop).toHaveBeenCalledWith();
+		expect(toggleButton.textContent).toBe('Stop');
+		expect(result).toBe(mockIntervalId);
+		clearInterval(mockIntervalId);
 	});
 
-	describe('handleReset', () => {
-		beforeEach(() => {
-			const navItem1 = document.createElement('button');
-			navItem1.className = 'nav-item';
-			navItem1.dataset.chart = 'cpu-gauge';
-			document.body.append(navItem1);
+	it('should stop loop when running and return undefined', () => {
+		const stateManager = createStateManager();
+		const toggleButton = document.createElement('button');
+		toggleButton.textContent = 'Stop';
+		const dataDisplay = document.createElement('div');
+		dataDisplay.innerHTML = '<span>test</span>';
+		const startDataLoop = vi.fn<() => ReturnType<typeof setInterval> | undefined>();
+		const stopDataLoop = vi.fn<() => void>();
+		const intervalId = setInterval(() => undefined, 1000);
 
-			const navItem2 = document.createElement('button');
-			navItem2.className = 'nav-item';
-			navItem2.dataset.chart = 'nt-chart';
-			document.body.append(navItem2);
-
-			const widthInput = document.createElement('input');
-			widthInput.id = 'container-width';
-			document.body.append(widthInput);
-
-			const heightInput = document.createElement('input');
-			heightInput.id = 'container-height';
-			document.body.append(heightInput);
-
-			const globalDebugInput = document.createElement('input');
-			globalDebugInput.id = 'global-debug';
-			document.body.append(globalDebugInput);
+		const result = handleToggle(stateManager, {
+			toggleButton,
+			dataDisplay,
+			intervalId,
+			startDataLoop,
+			stopDataLoop,
 		});
 
-		afterEach(() => {
-			document.body.innerHTML = '';
-		});
+		expect(stopDataLoop).toHaveBeenCalledWith();
+		expect(toggleButton.textContent).toBe('Start');
+		expect(dataDisplay.innerHTML).toContain('data-placeholder');
+		expect(result).toBeUndefined();
+		clearInterval(intervalId);
+	});
+});
 
-		it('should reset state to defaults', () => {
-			const stateManager = {
-				resetToDefaults: vi.fn(),
-				interval: 1000,
-				activeChartType: 'nt-chart',
-				getChartSettings: vi.fn().mockReturnValue({}),
-				getContainerSize: vi.fn().mockReturnValue({width: '400px', height: '300px', top: '0px', left: '0px'}),
-				syncInputs: vi.fn(),
-			} as unknown as StateManager;
+describe('handleReset', () => {
+	beforeEach(() => {
+		const navItem1 = document.createElement('button');
+		navItem1.className = 'nav-item';
+		navItem1.dataset['chart'] = 'cpu-gauge';
+		document.body.append(navItem1);
 
-			const chartHost = document.createElement('div');
-			const intervalInput = document.createElement('input');
-			const settingsEditor = document.createElement('textarea');
-			const dataDisplay = document.createElement('div');
-			const toggleButton = document.createElement('button');
-			toggleButton.textContent = 'Stop';
-			const stopDataLoop = vi.fn();
-			const initChart = vi.fn();
+		const navItem2 = document.createElement('button');
+		navItem2.className = 'nav-item';
+		navItem2.dataset['chart'] = 'nt-chart';
+		document.body.append(navItem2);
 
-			const data: DataPoint[] = [{timestamp: 1_234_567_890, value: 50}];
-			handleReset(stateManager, chartHost, intervalInput, settingsEditor, dataDisplay, toggleButton, stopDataLoop, initChart, data);
+		const widthInput = document.createElement('input');
+		widthInput.id = 'container-width';
+		document.body.append(widthInput);
 
-			expect(stateManager.resetToDefaults).toHaveBeenCalled();
-			expect(stopDataLoop).toHaveBeenCalled();
-			expect(initChart).toHaveBeenCalled();
-			expect(data.length).toBe(0);
-			expect(toggleButton.textContent).toBe('Start');
-		});
+		const heightInput = document.createElement('input');
+		heightInput.id = 'container-height';
+		document.body.append(heightInput);
 
-		it('should handle missing container size gracefully', () => {
-			const stateManager = {
-				resetToDefaults: vi.fn(),
-				interval: 1000,
-				activeChartType: 'cpu-gauge',
-				getChartSettings: vi.fn().mockReturnValue({}),
-				getContainerSize: vi.fn().mockReturnValue(void 0),
-				syncInputs: vi.fn(),
-			} as unknown as StateManager;
+		const globalDebugInput = document.createElement('input');
+		globalDebugInput.id = 'global-debug';
+		document.body.append(globalDebugInput);
+	});
 
-			const chartHost = document.createElement('div');
-			chartHost.style.width = '500px';
-			chartHost.style.height = '400px';
-			const intervalInput = document.createElement('input');
-			const settingsEditor = document.createElement('textarea');
-			const dataDisplay = document.createElement('div');
-			const toggleButton = document.createElement('button');
-			toggleButton.textContent = 'Stop';
-			const stopDataLoop = vi.fn();
-			const initChart = vi.fn();
+	afterEach(() => {
+		document.body.innerHTML = '';
+	});
 
-			const data: DataPoint[] = [];
-			handleReset(stateManager, chartHost, intervalInput, settingsEditor, dataDisplay, toggleButton, stopDataLoop, initChart, data);
+	it('should reset state to defaults', () => {
+		const stateManager = createStateManager();
+		const resetToDefaultsSpy = vi.spyOn(stateManager, 'resetToDefaults');
+		const context = createResetContext(stateManager, {width: '400px', height: '300px', top: '0px', left: '0px'});
+		context.data = [{timestamp: 1_234_567_890, value: 50}];
 
-			expect(stateManager.resetToDefaults).toHaveBeenCalled();
-			expect(chartHost.style.width).toBe('500px');
-			expect(chartHost.style.height).toBe('400px');
-		});
+		handleReset(context);
+
+		expect(resetToDefaultsSpy).toHaveBeenCalledWith();
+		expect(context.stopDataLoop).toHaveBeenCalledWith();
+		expect(context.initChart).toHaveBeenCalledWith();
+		expect(context.data).toHaveLength(0);
+		expect(context.toggleButton.textContent).toBe('Start');
+	});
+
+	it('should handle missing container size gracefully', () => {
+		const stateManager = createStateManager();
+		const resetToDefaultsSpy = vi.spyOn(stateManager, 'resetToDefaults');
+		const context = createResetContext(stateManager, undefined);
+		context.chartHost.style.width = '500px';
+		context.chartHost.style.height = '400px';
+
+		handleReset(context);
+
+		expect(resetToDefaultsSpy).toHaveBeenCalledWith();
+		expect(context.chartHost.style.width).toBe('500px');
+		expect(context.chartHost.style.height).toBe('400px');
 	});
 });

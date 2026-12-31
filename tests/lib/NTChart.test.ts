@@ -1,9 +1,11 @@
 import {describe, it, expect, beforeEach, afterEach, vi} from 'vitest';
 import {NTChart} from '../../src/lib/NTChart.ts';
 
-describe('NTChart', () => {
-	let canvas: HTMLCanvasElement;
+const getContext = (chart: NTChart): CanvasRenderingContext2D => (chart as unknown as {ctx: CanvasRenderingContext2D}).ctx;
 
+let canvas: HTMLCanvasElement;
+
+describe('NTChart initialization', () => {
 	beforeEach(() => {
 		canvas = document.createElement('canvas');
 		canvas.style.width = '200px';
@@ -18,6 +20,7 @@ describe('NTChart', () => {
 
 	it('should initialize and render', () => {
 		const chart = new NTChart(canvas);
+
 		expect(chart).toBeDefined();
 		chart.destroy();
 	});
@@ -28,7 +31,9 @@ describe('NTChart', () => {
 			{timestamp: 1000, value: 50},
 			{timestamp: 1001, value: 80},
 		];
+
 		chart.setData(data);
+
 		expect(chart).toBeDefined();
 		chart.destroy();
 	});
@@ -40,23 +45,38 @@ describe('NTChart', () => {
 			gridLines: false,
 			border: false,
 		});
+
 		expect(chart).toBeDefined();
 		chart.destroy();
 	});
 
 	it('should handle resize', () => {
 		const chart = new NTChart(canvas);
-		(chart as unknown as {_resize: () => void})._resize();
+		(chart as unknown as {resize: () => void}).resize();
+
 		expect(chart).toBeDefined();
 		chart.destroy();
 	});
 
 	it('should throw error if 2D context is not available', () => {
 		const mockCanvas = document.createElement('canvas');
-		// eslint-disable-next-line unicorn/no-null
 		vi.spyOn(mockCanvas, 'getContext').mockReturnValue(null);
 
 		expect(() => new NTChart(mockCanvas)).toThrow('Failed to get 2D context');
+	});
+});
+
+describe('NTChart labels', () => {
+	beforeEach(() => {
+		canvas = document.createElement('canvas');
+		canvas.style.width = '200px';
+		canvas.style.height = '100px';
+		document.body.append(canvas);
+	});
+
+	afterEach(() => {
+		document.body.innerHTML = '';
+		vi.restoreAllMocks();
 	});
 
 	it('should render y-axis label on left', () => {
@@ -64,7 +84,7 @@ describe('NTChart', () => {
 			yAxisLabel: 'Test Y',
 			yAxisPosition: 'left',
 		});
-		const ctx = (chart as unknown as {ctx: CanvasRenderingContext2D}).ctx;
+		const ctx = getContext(chart);
 		const fillTextSpy = vi.spyOn(ctx, 'fillText');
 
 		chart.setData([{timestamp: 1000, value: 50}]);
@@ -78,7 +98,7 @@ describe('NTChart', () => {
 			yAxisLabel: 'Test Y',
 			yAxisPosition: 'right',
 		});
-		const ctx = (chart as unknown as {ctx: CanvasRenderingContext2D}).ctx;
+		const ctx = getContext(chart);
 		const fillTextSpy = vi.spyOn(ctx, 'fillText');
 
 		chart.setData([{timestamp: 1000, value: 50}]);
@@ -91,7 +111,7 @@ describe('NTChart', () => {
 		const chart = new NTChart(canvas, {
 			xAxisLabel: 'Test X',
 		});
-		const ctx = (chart as unknown as {ctx: CanvasRenderingContext2D}).ctx;
+		const ctx = getContext(chart);
 		const fillTextSpy = vi.spyOn(ctx, 'fillText');
 
 		chart.setData([{timestamp: 1000, value: 50}]);
@@ -99,16 +119,32 @@ describe('NTChart', () => {
 		expect(fillTextSpy).toHaveBeenCalledWith('Test X', expect.any(Number), expect.any(Number));
 		chart.destroy();
 	});
+});
+
+describe('NTChart options and data', () => {
+	beforeEach(() => {
+		canvas = document.createElement('canvas');
+		canvas.style.width = '200px';
+		canvas.style.height = '100px';
+		document.body.append(canvas);
+	});
+
+	afterEach(() => {
+		document.body.innerHTML = '';
+		vi.restoreAllMocks();
+	});
 
 	it('should handle auto yMax scaling', () => {
 		const chart = new NTChart(canvas, {
 			yMax: 'auto',
 		});
+
 		chart.setData([
 			{timestamp: 1000, value: 30},
 			{timestamp: 1001, value: 70},
 			{timestamp: 1002, value: 50},
 		]);
+
 		expect(chart).toBeDefined();
 		chart.destroy();
 	});
@@ -118,10 +154,12 @@ describe('NTChart', () => {
 			yMax: 100,
 			yMin: 0,
 		});
+
 		chart.setData([
 			{timestamp: 1000, value: 50},
 			{timestamp: 1001, value: 80},
 		]);
+
 		expect(chart).toBeDefined();
 		chart.destroy();
 	});
@@ -130,7 +168,7 @@ describe('NTChart', () => {
 		const chart = new NTChart(canvas, {
 			gridLines: false,
 		});
-		const ctx = (chart as unknown as {ctx: CanvasRenderingContext2D}).ctx;
+		const ctx = getContext(chart);
 		const strokeSpy = vi.spyOn(ctx, 'stroke');
 
 		chart.setData([{timestamp: 1000, value: 50}]);
@@ -143,7 +181,7 @@ describe('NTChart', () => {
 		const chart = new NTChart(canvas, {
 			border: false,
 		});
-		const ctx = (chart as unknown as {ctx: CanvasRenderingContext2D}).ctx;
+		const ctx = getContext(chart);
 		const strokeRectSpy = vi.spyOn(ctx, 'strokeRect');
 
 		chart.setData([{timestamp: 1000, value: 50}]);
@@ -157,7 +195,7 @@ describe('NTChart', () => {
 			barWidth: 4,
 			gapWidth: 2,
 		});
-		const ctx = (chart as unknown as {ctx: CanvasRenderingContext2D}).ctx;
+		const ctx = getContext(chart);
 		const fillRectSpy = vi.spyOn(ctx, 'fillRect');
 
 		chart.setData([
@@ -166,7 +204,22 @@ describe('NTChart', () => {
 			{timestamp: 1002, value: 75},
 		]);
 
-		expect(fillRectSpy).toHaveBeenCalled();
+		expect(fillRectSpy).toHaveBeenCalledWith(expect.any(Number), expect.any(Number), expect.any(Number), expect.any(Number));
+		chart.destroy();
+	});
+
+	it('should handle fixed dimensions', () => {
+		const chart = new NTChart(canvas, {width: 200, height: 100});
+
+		expect(chart).toBeDefined();
+		chart.destroy();
+	});
+
+	it('should fall back to device pixel ratio 1 when unavailable', () => {
+		vi.spyOn(globalThis, 'devicePixelRatio', 'get').mockReturnValue(0);
+		const chart = new NTChart(canvas);
+
+		expect(chart).toBeDefined();
 		chart.destroy();
 	});
 
@@ -176,19 +229,19 @@ describe('NTChart', () => {
 			gapWidth: 2,
 			timeWindow: 10,
 		});
+
 		chart.setData([
 			{timestamp: Date.now() / 1000 - 1, value: 50},
 			{timestamp: Date.now() / 1000 - 0.5, value: 75},
 			{timestamp: Date.now() / 1000, value: 100},
 		]);
+
 		expect(chart).toBeDefined();
 		chart.destroy();
 	});
 
 	it('should handle debug mode', () => {
-		const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {
-			// Mock implementation
-		});
+		const consoleSpy = vi.spyOn(console, 'log').mockReturnValue(undefined);
 		const chart = new NTChart(canvas, {
 			debug: true,
 			barWidth: 4,
@@ -200,7 +253,7 @@ describe('NTChart', () => {
 			{timestamp: Date.now() / 1000, value: 100},
 		]);
 
-		expect(consoleSpy).toHaveBeenCalled();
+		expect(consoleSpy).toHaveBeenCalledWith(expect.any(String));
 		chart.destroy();
 	});
 
@@ -216,19 +269,6 @@ describe('NTChart', () => {
 			barWidth: 8,
 		});
 
-		expect(chart).toBeDefined();
-		chart.destroy();
-	});
-
-	it('should handle options with yMax auto', () => {
-		const chart = new NTChart(canvas, {
-			yMax: 'auto',
-		});
-		chart.setData([
-			{timestamp: 1000, value: 30},
-			{timestamp: 1001, value: 70},
-			{timestamp: 1002, value: 50},
-		]);
 		expect(chart).toBeDefined();
 		chart.destroy();
 	});

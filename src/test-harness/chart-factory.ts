@@ -1,4 +1,4 @@
-import type {ChartInstance, DataPoint} from './types';
+import {type ChartInstance, type DataPoint} from './types';
 import {RealTimeGauge} from '../lib/RealTimeGauge.ts';
 import {HistoryChart} from '../lib/HistoryChart.ts';
 import {NTChart} from '../lib/NTChart.ts';
@@ -10,13 +10,13 @@ import {NTChart} from '../lib/NTChart.ts';
  * @param parent - The parent element to append the canvas to
  * @returns The created canvas element
  */
-export function createCanvas(parent: HTMLElement): HTMLCanvasElement {
+export const createCanvas = (parent: HTMLElement): HTMLCanvasElement => {
 	const canvas = document.createElement('canvas');
 	canvas.style.width = '100%';
 	canvas.style.height = '100%';
 	parent.append(canvas);
 	return canvas;
-}
+};
 
 /**
  * Destroys an existing chart and clears the container
@@ -24,14 +24,14 @@ export function createCanvas(parent: HTMLElement): HTMLCanvasElement {
  * @param chart - The chart instance to destroy
  * @param container - The container element to clear
  */
-export function destroyChart(chart: ChartInstance | undefined, container: HTMLElement): void {
+export const destroyChart = (chart: ChartInstance | undefined, container: HTMLElement): void => {
 	// v8 ignore nextline
 	if (chart) {
 		chart.destroy();
 	}
 	container.innerHTML = '';
 	container.classList.remove('gauge-mode');
-}
+};
 
 /**
  * Creates and initializes a chart instance based on chart type
@@ -44,7 +44,7 @@ export function destroyChart(chart: ChartInstance | undefined, container: HTMLEl
  * @returns The initialized chart instance
  * @throws {Error} if an unknown chart type is provided
  */
-export function createChart(chartType: string, container: HTMLElement, settings: Record<string, unknown>, data: DataPoint[]): ChartInstance {
+export const createChart = (chartType: string, container: HTMLElement, settings: Record<string, unknown>, data: DataPoint[]): ChartInstance => {
 	const canvas = createCanvas(container);
 
 	switch (chartType) {
@@ -71,10 +71,11 @@ export function createChart(chartType: string, container: HTMLElement, settings:
 			}
 			return chart;
 		}
-		default:
+		default: {
 			throw new Error(`Unknown chart type: ${chartType}`);
+		}
 	}
-}
+};
 
 /**
  * Updates a chart instance with a new data point
@@ -83,12 +84,12 @@ export function createChart(chartType: string, container: HTMLElement, settings:
  * @param chart - The chart instance to update
  * @param point - The data point to add
  */
-export function updateChart(chart: ChartInstance, point: DataPoint): void {
+export const updateChart = (chart: ChartInstance, point: DataPoint): void => {
 	if (chart instanceof RealTimeGauge) {
 		chart.update(point.value);
 	} else if (chart instanceof HistoryChart) {
 		chart.update(point);
-	} else if (chart instanceof NTChart) {
+	} else {
 		chart.update(point);
 	}
-}
+};

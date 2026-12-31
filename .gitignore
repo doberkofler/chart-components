@@ -18,7 +18,8 @@ pids
 *.seed
 *.pid.lock
 
-# Coverage directory used by tools like istanbul
+# Coverage output
+.vite/
 coverage/
 __screenshots__/
 *.lcov
@@ -32,11 +33,8 @@ jspm_packages/
 # TypeScript cache
 *.tsbuildinfo
 
-# Optional npm cache directory
+# Optional package manager cache directory
 .npm
-
-# Optional eslint cache
-.eslintcache
 
 # Optional stylelint cache
 .stylelintcache

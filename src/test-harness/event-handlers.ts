@@ -1,6 +1,30 @@
-import type {StateManager} from './state';
-import type {DataPoint, ChartInstance} from './types';
+import {z} from 'zod';
+
+import {type ChartInstance, type DataPoint, ChartTypeSchema} from './types';
+import {type StateManager} from './state';
 import {updateChart} from './chart-factory';
+
+const SettingsSchema = z.record(z.string(), z.unknown());
+
+export type ToggleHandlerControls = {
+	toggleButton: HTMLButtonElement;
+	dataDisplay: HTMLElement;
+	intervalId: ReturnType<typeof setInterval> | undefined;
+	startDataLoop: () => ReturnType<typeof setInterval> | undefined;
+	stopDataLoop: () => void;
+};
+
+export type ResetHandlerContext = {
+	stateManager: StateManager;
+	chartHost: HTMLElement;
+	intervalInput: HTMLInputElement;
+	settingsEditor: HTMLTextAreaElement;
+	dataDisplay: HTMLElement;
+	toggleButton: HTMLButtonElement;
+	stopDataLoop: () => void;
+	initChart: () => void;
+	data: DataPoint[];
+};
 
 /**
  * Updates container dimensions from width/height input fields
@@ -11,12 +35,16 @@ import {updateChart} from './chart-factory';
  * @param widthInput - Input element for width value
  * @param heightInput - Input element for height value
  */
-export function handleSizeInput(stateManager: StateManager, chartHost: HTMLElement, widthInput: HTMLInputElement, heightInput: HTMLInputElement): void {
+export const handleSizeInput = (stateManager: StateManager, chartHost: HTMLElement, widthInput: HTMLInputElement, heightInput: HTMLInputElement): void => {
 	const w = widthInput.value.trim();
 	const h = heightInput.value.trim();
 
-	if (w) chartHost.style.width = w;
-	if (h) chartHost.style.height = h;
+	if (w) {
+		chartHost.style.width = w;
+	}
+	if (h) {
+		chartHost.style.height = h;
+	}
 
 	stateManager.setContainerSize(stateManager.activeChartType, {
 		width: chartHost.style.width,
@@ -24,7 +52,7 @@ export function handleSizeInput(stateManager: StateManager, chartHost: HTMLEleme
 		top: chartHost.style.top,
 		left: chartHost.style.left,
 	});
-}
+};
 
 /**
  * Updates the data display element with formatted timestamp and value
@@ -32,7 +60,7 @@ export function handleSizeInput(stateManager: StateManager, chartHost: HTMLEleme
  * @param point - The data point to display
  * @param dataDisplay - The display element to update
  */
-export function updateDataDisplay(point: DataPoint, dataDisplay: HTMLElement): void {
+export const updateDataDisplay = (point: DataPoint, dataDisplay: HTMLElement): void => {
 	const date = new Date(point.timestamp * 1000);
 	const timeStr = date.toLocaleTimeString('en-US', {hour12: false});
 	const valueStr = point.value.toFixed(1);
@@ -43,7 +71,7 @@ export function updateDataDisplay(point: DataPoint, dataDisplay: HTMLElement): v
 			<span class="data-number">${valueStr}%</span>
 		</div>
 	`;
-}
+};
 
 /**
  * Generates a new random data point and updates all displays and charts
@@ -53,9 +81,8 @@ export function updateDataDisplay(point: DataPoint, dataDisplay: HTMLElement): v
  * @param dataDisplay - The element to display data values
  * @returns The newly created data point
  */
-export function addDataPoint(data: DataPoint[], currentChart: ChartInstance | undefined, dataDisplay: HTMLElement): DataPoint {
+export const addDataPoint = (data: DataPoint[], currentChart: ChartInstance | undefined, dataDisplay: HTMLElement): DataPoint => {
 	const now = Date.now() / 1000;
-	// eslint-disable-next-line sonarjs/pseudo-random
 	const value = Math.random() * 100;
 	const point = {timestamp: now, value};
 	data.push(point);
@@ -71,7 +98,7 @@ export function addDataPoint(data: DataPoint[], currentChart: ChartInstance | un
 	}
 
 	return point;
-}
+};
 
 /**
  * Updates the data update interval from input and restarts the data loop
@@ -80,11 +107,15 @@ export function addDataPoint(data: DataPoint[], currentChart: ChartInstance | un
  * @param intervalInput - Input element for interval value
  * @param startDataLoop - Function to restart the data loop
  */
-export function handleIntervalChange(stateManager: StateManager, intervalInput: HTMLInputElement, startDataLoop: () => void): void {
-	const parsed = Number.parseInt(intervalInput.value) || stateManager.state.interval;
+export const handleIntervalChange = (
+	stateManager: StateManager,
+	intervalInput: HTMLInputElement,
+	startDataLoop: () => ReturnType<typeof setInterval> | undefined,
+): void => {
+	const parsed = Number.parseInt(intervalInput.value, 10) || stateManager.state.interval;
 	stateManager.setInterval(parsed);
 	startDataLoop();
-}
+};
 
 /**
  * Updates the global debug flag from checkbox
@@ -95,20 +126,20 @@ export function handleIntervalChange(stateManager: StateManager, intervalInput: 
  * @param settingsEditor - Textarea displaying settings as JSON
  * @param initChart - Function to reinitialize the chart
  */
-export function handleDebugToggle(
+export const handleDebugToggle = (
 	stateManager: StateManager,
 	globalDebugInput: HTMLInputElement,
 	settingsEditor: HTMLTextAreaElement,
 	initChart: () => void,
-): void {
+): void => {
 	stateManager.setGlobalDebug(globalDebugInput.checked);
 
 	const currentSettings = stateManager.getChartSettings(stateManager.activeChartType);
-	currentSettings.debug = stateManager.globalDebug;
+	currentSettings['debug'] = stateManager.globalDebug;
 	settingsEditor.value = JSON.stringify(currentSettings, undefined, 2);
 
 	initChart();
-}
+};
 
 /**
  * Parses and applies settings from the JSON editor
@@ -119,19 +150,20 @@ export function handleDebugToggle(
  * @param globalDebugInput - Checkbox for debug mode
  * @param initChart - Function to reinitialize the chart
  */
-export function handleSettingsChange(
+export const handleSettingsChange = (
 	stateManager: StateManager,
 	settingsEditor: HTMLTextAreaElement,
 	globalDebugInput: HTMLInputElement | undefined,
 	initChart: () => void,
-): void {
+): void => {
 	try {
-		const newSettings = JSON.parse(settingsEditor.value) as Record<string, unknown> & {debug?: boolean};
+		const newSettings = SettingsSchema.parse(JSON.parse(settingsEditor.value));
 		stateManager.setChartSettings(stateManager.activeChartType, newSettings);
 
-		if (typeof newSettings.debug === 'boolean' && globalDebugInput) {
-			stateManager.setGlobalDebug(newSettings.debug);
-			globalDebugInput.checked = newSettings.debug;
+		const {debug} = newSettings;
+		if (typeof debug === 'boolean' && globalDebugInput) {
+			stateManager.setGlobalDebug(debug);
+			globalDebugInput.checked = debug;
 		}
 
 		initChart();
@@ -139,7 +171,7 @@ export function handleSettingsChange(
 	} catch {
 		settingsEditor.style.borderColor = 'var(--error-color)';
 	}
-}
+};
 
 /**
  * Handles navigation item clicks to switch between chart types
@@ -149,43 +181,37 @@ export function handleSettingsChange(
  * @param settingsEditor - Textarea displaying settings as JSON
  * @param initChart - Function to reinitialize the chart
  */
-export function handleNavClick(event: Event, stateManager: StateManager, settingsEditor: HTMLTextAreaElement, initChart: () => void): void {
-	const target = event.currentTarget as HTMLButtonElement;
-	const chartType = target.dataset.chart;
+export const handleNavClick = (event: Event, stateManager: StateManager, settingsEditor: HTMLTextAreaElement, initChart: () => void): void => {
+	const target = event.currentTarget;
+	if (!(target instanceof HTMLButtonElement)) {
+		return;
+	}
 
-	if (chartType) {
+	const chartType = ChartTypeSchema.safeParse(target.dataset['chart']);
+	if (chartType.success) {
 		for (const item of document.querySelectorAll('.nav-item')) {
 			item.classList.remove('active');
 		}
 		target.classList.add('active');
-		stateManager.setActiveChartType(chartType as 'cpu-gauge' | 'cpu-history' | 'nt-chart');
+		stateManager.setActiveChartType(chartType.data);
 
-		settingsEditor.value = JSON.stringify(stateManager.getChartSettings(chartType), undefined, 2);
+		settingsEditor.value = JSON.stringify(stateManager.getChartSettings(chartType.data), undefined, 2);
 
 		initChart();
 	}
-}
+};
 
 /**
  * Toggles the data update loop between running and stopped
  *
  * @param _stateManager - The state manager instance (unused)
- * @param toggleButton - Button element to toggle state
- * @param dataDisplay - Element showing current data
- * @param intervalId - Current interval timer reference
- * @param startDataLoop - Function to start the loop
- * @param stopDataLoop - Function to stop the loop
+ * @param controls - Toggle controls and loop callbacks
  * @returns The new interval ID or undefined
  */
-export function handleToggle(
-	_stateManager: StateManager,
-	toggleButton: HTMLButtonElement,
-	dataDisplay: HTMLElement,
-	intervalId: ReturnType<typeof setInterval> | undefined,
-	startDataLoop: () => ReturnType<typeof setInterval> | undefined,
-	stopDataLoop: () => void,
-): ReturnType<typeof setInterval> | undefined {
-	if (intervalId) {
+export const handleToggle = (_stateManager: StateManager, controls: ToggleHandlerControls): ReturnType<typeof setInterval> | undefined => {
+	const {toggleButton, dataDisplay, intervalId, startDataLoop, stopDataLoop} = controls;
+
+	if (intervalId !== undefined) {
 		stopDataLoop();
 		toggleButton.textContent = 'Start';
 		dataDisplay.innerHTML = '<span class="data-placeholder">No data yet</span>';
@@ -194,42 +220,26 @@ export function handleToggle(
 	const newIntervalId = startDataLoop();
 	toggleButton.textContent = 'Stop';
 	return newIntervalId;
-}
+};
 
 /**
  * Resets all configuration to defaults
  * Clears localStorage, resets state, and reinitializes the UI
  *
- * @param _stateManager - The state manager instance
- * @param chartHost - The chart container element
- * @param intervalInput - Input for update interval
- * @param settingsEditor - Textarea for settings JSON
- * @param dataDisplay - Element displaying current data
- * @param toggleButton - Button to toggle data generation
- * @param stopDataLoop - Function to stop the data loop
- * @param initChart - Function to reinitialize the chart
- * @param data - The data array to clear
+ * @param context - DOM elements, state manager, callbacks and data array
  */
-export function handleReset(
-	_stateManager: StateManager,
-	chartHost: HTMLElement,
-	intervalInput: HTMLInputElement,
-	settingsEditor: HTMLTextAreaElement,
-	dataDisplay: HTMLElement,
-	toggleButton: HTMLButtonElement,
-	stopDataLoop: () => void,
-	initChart: () => void,
-	data: DataPoint[],
-): void {
+export const handleReset = (context: ResetHandlerContext): void => {
+	const {stateManager, chartHost, intervalInput, settingsEditor, dataDisplay, toggleButton, stopDataLoop, initChart, data} = context;
+
 	stopDataLoop();
 	data.length = 0;
 
-	_stateManager.resetToDefaults();
+	stateManager.resetToDefaults();
 
-	intervalInput.value = _stateManager.interval.toString();
-	settingsEditor.value = JSON.stringify(_stateManager.getChartSettings(_stateManager.activeChartType), undefined, 2);
+	intervalInput.value = stateManager.interval.toString();
+	settingsEditor.value = JSON.stringify(stateManager.getChartSettings(stateManager.activeChartType), undefined, 2);
 
-	const defaultSize = _stateManager.getContainerSize(_stateManager.activeChartType);
+	const defaultSize = stateManager.getContainerSize(stateManager.activeChartType);
 	if (defaultSize) {
 		chartHost.style.width = defaultSize.width;
 		chartHost.style.height = defaultSize.height;
@@ -240,16 +250,15 @@ export function handleReset(
 	dataDisplay.innerHTML = '<span class="data-placeholder">No data yet</span>';
 	toggleButton.textContent = 'Start';
 
-	for (const item of document.querySelectorAll('.nav-item')) {
-		const element = item as HTMLElement;
-		element.classList.toggle('active', element.dataset.chart === _stateManager.activeChartType);
+	for (const element of document.querySelectorAll<HTMLElement>('.nav-item')) {
+		element.classList.toggle('active', element.dataset['chart'] === stateManager.activeChartType);
 	}
 
-	_stateManager.syncInputs({
+	stateManager.syncInputs({
 		widthInput: document.querySelector('#container-width'),
 		heightInput: document.querySelector('#container-height'),
 		globalDebugInput: document.querySelector('#global-debug'),
 	});
 
 	initChart();
-}
+};

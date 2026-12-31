@@ -1,7 +1,7 @@
 import {z} from 'zod';
-import type {RealTimeGauge} from '../lib/RealTimeGauge.ts';
-import type {HistoryChart} from '../lib/HistoryChart.ts';
-import type {NTChart} from '../lib/NTChart.ts';
+import {type RealTimeGauge} from '../lib/RealTimeGauge.ts';
+import {type HistoryChart} from '../lib/HistoryChart.ts';
+import {type NTChart} from '../lib/NTChart.ts';
 
 /**
  * Validates container dimension object with width, height, top, and left properties

@@ -1,5 +1,7 @@
 // cpu-gauge.ts
 
+import {debugLog} from './logger.ts';
+
 export type RealTimeGaugeOptions = {
 	/**
 	 * Fixed dimensions or 'fill' to match canvas element size
@@ -39,10 +41,28 @@ export type RealTimeGaugeOptions = {
 // Kept for backward compatibility if needed, though we are refactoring
 export type RealTimeGaugeConfig = RealTimeGaugeOptions & {canvas: HTMLCanvasElement};
 
+type VerticalLayout = {
+	barCount: number;
+	barHeight: number;
+	gapHeight: number;
+	barAreaTop: number;
+	textY: number;
+};
+
+type HorizontalLayout = {
+	barCount: number;
+	barWidth: number;
+	gapWidth: number;
+	barAreaLeft: number;
+	textX: number;
+};
+
+const GAP_RATIO = 0.15;
+
 export class RealTimeGauge {
-	private ctx: CanvasRenderingContext2D;
-	private canvas: HTMLCanvasElement;
-	private config: Required<Omit<RealTimeGaugeOptions, 'colorThresholds' | 'barSize'>> & {
+	private readonly ctx: CanvasRenderingContext2D;
+	private readonly canvas: HTMLCanvasElement;
+	private readonly config: Required<Omit<RealTimeGaugeOptions, 'colorThresholds' | 'barSize'>> & {
 		colorThresholds: {threshold: number; color: string}[];
 		barSize: number | undefined;
 	};
@@ -53,7 +73,7 @@ export class RealTimeGauge {
 	 * @param canvas - Canvas element to render into
 	 * @param options - Configuration options
 	 */
-	constructor(canvas: HTMLCanvasElement, options: RealTimeGaugeOptions = {}) {
+	public constructor(canvas: HTMLCanvasElement, options: RealTimeGaugeOptions = {}) {
 		const ctx = canvas.getContext('2d');
 		if (!ctx) {
 			throw new Error('Failed to get 2D context');
@@ -89,7 +109,7 @@ export class RealTimeGauge {
 			/* istanbul ignore next -- callback is hard to test */
 			this.resizeObserver = new ResizeObserver(
 				/* istanbul ignore next */ () => {
-					this._onResize();
+					this.onResize();
 				},
 			);
 			this.resizeObserver.observe(this.canvas);
@@ -101,7 +121,7 @@ export class RealTimeGauge {
 	}
 
 	/* istanbul ignore next */
-	private _onResize(): void {
+	private onResize(): void {
 		this.updateCanvasSize();
 		this.render();
 	}
@@ -110,20 +130,20 @@ export class RealTimeGauge {
 	private updateCanvasSize(): void {
 		const dpr = window.devicePixelRatio || 1;
 		if (this.config.debug) {
-			console.log(`║ RealTimeGauge.updateCanvasSize() dpr=${dpr}`);
+			debugLog(`║ RealTimeGauge.updateCanvasSize() dpr=${dpr}`);
 		}
 		if (this.config.size === 'fill') {
 			const rect = this.canvas.getBoundingClientRect();
 			this.canvas.width = rect.width * dpr;
 			this.canvas.height = rect.height * dpr;
 			if (this.config.debug) {
-				console.log(`║   size='fill', rect=${rect.width}x${rect.height}, canvas=${this.canvas.width}x${this.canvas.height}`);
+				debugLog(`║   size='fill', rect=${rect.width}x${rect.height}, canvas=${this.canvas.width}x${this.canvas.height}`);
 			}
 		} else {
 			this.canvas.width = this.config.size.width * dpr;
 			this.canvas.height = this.config.size.height * dpr;
 			if (this.config.debug) {
-				console.log(`║   size=fixed, config=${this.config.size.width}x${this.config.size.height}, canvas=${this.canvas.width}x${this.canvas.height}`);
+				debugLog(`║   size=fixed, config=${this.config.size.width}x${this.config.size.height}, canvas=${this.canvas.width}x${this.canvas.height}`);
 			}
 		}
 		this.ctx.scale(dpr, dpr);
@@ -152,7 +172,7 @@ export class RealTimeGauge {
 
 	private render(): void {
 		const {width, height} = this.canvas;
-		const ctx = this.ctx;
+		const {ctx} = this;
 
 		ctx.fillStyle = this.config.backgroundColor;
 		ctx.fillRect(0, 0, width, height);
@@ -164,176 +184,192 @@ export class RealTimeGauge {
 		}
 	}
 
-	private renderVertical(width: number, height: number): void {
-		const ctx = this.ctx;
+	private calculateVerticalLayout(height: number): VerticalLayout {
 		let barCount = 10; // Default for auto-size
-		const gapRatio = 0.15;
-
-		const barWidth = width * 0.7;
-		const barX = (width - barWidth) / 2;
-
-		let barHeight: number;
-		let gapHeight: number;
-		let barAreaTop: number;
-		let textY: number;
+		const textHeight = this.config.showPercentage ? height * 0.15 : 0;
+		const availableHeight = height - textHeight;
 
 		if (this.config.barSize === undefined) {
 			// Auto-calculate bar size to fill height
-			const textHeight = this.config.showPercentage ? height * 0.15 : 0;
-			const availableHeight = height - textHeight;
-			const totalBarUnit = barCount + (barCount - 1) * gapRatio;
+			const totalBarUnit = barCount + (barCount - 1) * GAP_RATIO;
 			const barUnit = availableHeight / totalBarUnit;
-			barHeight = barUnit;
-			gapHeight = barUnit * gapRatio;
-			barAreaTop = 0;
-			textY = availableHeight + textHeight / 2;
-		} else {
-			// Fixed bar size: Calculate barCount to fill height
-			barHeight = this.config.barSize;
-			gapHeight = barHeight * gapRatio;
-
-			const textHeight = this.config.showPercentage ? height * 0.15 : 0;
-			const availableHeight = height - textHeight;
-
-			// available = count * bar + (count - 1) * gap
-			// available = count * (bar + gap) - gap
-			// available + gap = count * (bar + gap)
-			// count = (available + gap) / (bar + gap)
-			barCount = Math.floor((availableHeight + gapHeight) / (barHeight + gapHeight));
-			barCount = Math.max(1, barCount); // Ensure at least 1 bar
-
-			const totalBarsHeight = barCount * barHeight + (barCount - 1) * gapHeight;
-			const remainingSpace = height - totalBarsHeight - textHeight;
-
-			// Center the stack of bars in the available space
-			barAreaTop = remainingSpace / 2;
-			textY = barAreaTop + totalBarsHeight + textHeight / 2;
+			return {
+				barCount,
+				barHeight: barUnit,
+				gapHeight: barUnit * GAP_RATIO,
+				barAreaTop: 0,
+				textY: availableHeight + textHeight / 2,
+			};
 		}
 
+		// Fixed bar size: Calculate barCount to fill height
+		const barHeight = this.config.barSize;
+		const gapHeight = barHeight * GAP_RATIO;
+
+		// available = count * bar + (count - 1) * gap
+		// available = count * (bar + gap) - gap
+		// available + gap = count * (bar + gap)
+		// count = (available + gap) / (bar + gap)
+		barCount = Math.floor((availableHeight + gapHeight) / (barHeight + gapHeight));
+		barCount = Math.max(1, barCount); // Ensure at least 1 bar
+
+		const totalBarsHeight = barCount * barHeight + (barCount - 1) * gapHeight;
+		const remainingSpace = height - totalBarsHeight - textHeight;
+
+		// Center the stack of bars in the available space
+		const barAreaTop = remainingSpace / 2;
+		return {
+			barCount,
+			barHeight,
+			gapHeight,
+			barAreaTop,
+			textY: barAreaTop + totalBarsHeight + textHeight / 2,
+		};
+	}
+
+	private logVerticalLayout(width: number, height: number, layout: VerticalLayout): void {
+		const barWidth = width * 0.7;
+		const barX = (width - barWidth) / 2;
+
+		debugLog('╔══════════════════════════════════════════════════════════');
+		debugLog('║ RealTimeGauge.renderVertical()');
+		debugLog(`║ canvas width=${width}, height=${height}`);
+		debugLog(`║ barCount=${layout.barCount} (Calculated), gapRatio=${GAP_RATIO}`);
+		debugLog(`║ barWidth=${barWidth.toFixed(2)}, barX=${barX.toFixed(2)}`);
+		debugLog(`║ barSize (config)=${this.config.barSize}`);
+		debugLog(`║ Calculated: barHeight=${layout.barHeight.toFixed(2)}, gapHeight=${layout.gapHeight.toFixed(2)}`);
+		debugLog(`║ barAreaTop=${layout.barAreaTop.toFixed(2)}, textY=${layout.textY.toFixed(2)}`);
+		debugLog(`║ showPercentage=${this.config.showPercentage}`);
+	}
+
+	private renderVertical(width: number, height: number): void {
+		const {ctx} = this;
+		const barWidth = width * 0.7;
+		const barX = (width - barWidth) / 2;
+		const layout = this.calculateVerticalLayout(height);
+
 		if (this.config.debug) {
-			console.log('╔══════════════════════════════════════════════════════════');
-			console.log('║ RealTimeGauge.renderVertical()');
-			console.log(`║ canvas width=${width}, height=${height}`);
-			console.log(`║ barCount=${barCount} (Calculated), gapRatio=${gapRatio}`);
-			console.log(`║ barWidth=${barWidth.toFixed(2)}, barX=${barX.toFixed(2)}`);
-			console.log(`║ barSize (config)=${this.config.barSize}`);
-			console.log(`║ Calculated: barHeight=${barHeight.toFixed(2)}, gapHeight=${gapHeight.toFixed(2)}`);
-			console.log(`║ barAreaTop=${barAreaTop.toFixed(2)}, textY=${textY.toFixed(2)}`);
-			console.log(`║ showPercentage=${this.config.showPercentage}`);
+			this.logVerticalLayout(width, height, layout);
 		}
 
 		const fillRatio = this.currentValue / 100;
-		const barsToFill = fillRatio * barCount;
+		const barsToFill = fillRatio * layout.barCount;
 
-		for (let i = 0; i < barCount; i++) {
-			const barIndex = barCount - 1 - i;
-			const y = barAreaTop + i * (barHeight + gapHeight);
+		for (let i = 0; i < layout.barCount; i++) {
+			const barIndex = layout.barCount - 1 - i;
+			const y = layout.barAreaTop + i * (layout.barHeight + layout.gapHeight);
 
 			if (this.config.debug) {
-				console.log(`║   [${i}] barIndex=${barIndex}, y=${y.toFixed(2)}, fill=${barIndex < barsToFill}`);
+				debugLog(`║   [${i}] barIndex=${barIndex}, y=${y.toFixed(2)}, fill=${barIndex < barsToFill}`);
 			}
 
 			if (barIndex < barsToFill) {
-				const barValue = ((barIndex + 1) / barCount) * 100;
-				const color = this.getColorForValue(barValue);
-
-				ctx.fillStyle = color;
-				ctx.fillRect(barX, y, barWidth, barHeight);
+				const barValue = ((barIndex + 1) / layout.barCount) * 100;
+				ctx.fillStyle = this.getColorForValue(barValue);
+				ctx.fillRect(barX, y, barWidth, layout.barHeight);
 			}
 		}
 
 		if (this.config.debug) {
-			console.log('╚══════════════════════════════════════════════════════════');
+			debugLog('╚══════════════════════════════════════════════════════════');
 		}
 
 		if (this.config.showPercentage) {
-			this.drawPercentageText(width, height, width / 2, textY);
+			this.drawPercentageText(width, height, width / 2, layout.textY);
 		}
 	}
 
-	private renderHorizontal(width: number, height: number): void {
-		const ctx = this.ctx;
+	private calculateHorizontalLayout(width: number): HorizontalLayout {
 		let barCount = 10; // Default for auto-size
-		const gapRatio = 0.15;
-
-		const barHeight = height * 0.7;
-		const barY = (height - barHeight) / 2;
-
-		let barWidth: number;
-		let gapWidth: number;
-		let barAreaLeft: number;
-		let textX: number;
+		const textWidth = this.config.showPercentage ? width * 0.2 : 0;
+		const availableWidth = width - textWidth;
 
 		if (this.config.barSize === undefined) {
 			// Auto-calculate bar size to fill width
-			const textWidth = this.config.showPercentage ? width * 0.2 : 0;
-			const availableWidth = width - textWidth;
-			const totalBarUnit = barCount + (barCount - 1) * gapRatio;
+			const totalBarUnit = barCount + (barCount - 1) * GAP_RATIO;
 			const barUnit = availableWidth / totalBarUnit;
-			barWidth = barUnit;
-			gapWidth = barUnit * gapRatio;
-			barAreaLeft = 0;
-			textX = availableWidth + textWidth / 2;
-		} else {
-			// Fixed bar size
-			barWidth = this.config.barSize;
-			gapWidth = barWidth * gapRatio;
-
-			const textWidth = this.config.showPercentage ? width * 0.2 : 0;
-			const availableWidth = width - textWidth;
-
-			// Calculate max bars that fit
-			barCount = Math.floor((availableWidth + gapWidth) / (barWidth + gapWidth));
-			barCount = Math.max(1, barCount);
-
-			const totalBarsWidth = barCount * barWidth + (barCount - 1) * gapWidth;
-			const remainingSpace = width - totalBarsWidth - textWidth;
-
-			barAreaLeft = remainingSpace / 2;
-			textX = barAreaLeft + totalBarsWidth + textWidth / 2;
+			return {
+				barCount,
+				barWidth: barUnit,
+				gapWidth: barUnit * GAP_RATIO,
+				barAreaLeft: 0,
+				textX: availableWidth + textWidth / 2,
+			};
 		}
 
+		// Fixed bar size
+		const barWidth = this.config.barSize;
+		const gapWidth = barWidth * GAP_RATIO;
+
+		// Calculate max bars that fit
+		barCount = Math.floor((availableWidth + gapWidth) / (barWidth + gapWidth));
+		barCount = Math.max(1, barCount);
+
+		const totalBarsWidth = barCount * barWidth + (barCount - 1) * gapWidth;
+		const remainingSpace = width - totalBarsWidth - textWidth;
+
+		const barAreaLeft = remainingSpace / 2;
+		return {
+			barCount,
+			barWidth,
+			gapWidth,
+			barAreaLeft,
+			textX: barAreaLeft + totalBarsWidth + textWidth / 2,
+		};
+	}
+
+	private logHorizontalLayout(width: number, height: number, layout: HorizontalLayout): void {
+		const barHeight = height * 0.7;
+		const barY = (height - barHeight) / 2;
+
+		debugLog('╔══════════════════════════════════════════════════════════');
+		debugLog('║ RealTimeGauge.renderHorizontal()');
+		debugLog(`║ canvas width=${width}, height=${height}`);
+		debugLog(`║ barCount=${layout.barCount} (Calculated), gapRatio=${GAP_RATIO}`);
+		debugLog(`║ barHeight=${barHeight.toFixed(2)}, barY=${barY.toFixed(2)}`);
+		debugLog(`║ barSize (config)=${this.config.barSize}`);
+		debugLog(`║ Calculated: barWidth=${layout.barWidth.toFixed(2)}, gapWidth=${layout.gapWidth.toFixed(2)}`);
+		debugLog(`║ barAreaLeft=${layout.barAreaLeft.toFixed(2)}, textX=${layout.textX.toFixed(2)}`);
+	}
+
+	private renderHorizontal(width: number, height: number): void {
+		const {ctx} = this;
+		const barHeight = height * 0.7;
+		const barY = (height - barHeight) / 2;
+		const layout = this.calculateHorizontalLayout(width);
+
 		if (this.config.debug) {
-			console.log('╔══════════════════════════════════════════════════════════');
-			console.log('║ RealTimeGauge.renderHorizontal()');
-			console.log(`║ canvas width=${width}, height=${height}`);
-			console.log(`║ barCount=${barCount} (Calculated), gapRatio=${gapRatio}`);
-			console.log(`║ barHeight=${barHeight.toFixed(2)}, barY=${barY.toFixed(2)}`);
-			console.log(`║ barSize (config)=${this.config.barSize}`);
-			console.log(`║ Calculated: barWidth=${barWidth.toFixed(2)}, gapWidth=${gapWidth.toFixed(2)}`);
-			console.log(`║ barAreaLeft=${barAreaLeft.toFixed(2)}, textX=${textX.toFixed(2)}`);
+			this.logHorizontalLayout(width, height, layout);
 		}
 
 		const fillRatio = this.currentValue / 100;
-		const barsToFill = fillRatio * barCount;
+		const barsToFill = fillRatio * layout.barCount;
 
-		for (let i = 0; i < barCount; i++) {
-			const x = barAreaLeft + i * (barWidth + gapWidth);
+		for (let i = 0; i < layout.barCount; i++) {
+			const x = layout.barAreaLeft + i * (layout.barWidth + layout.gapWidth);
 
 			if (this.config.debug) {
-				console.log(`║   [${i}] x=${x.toFixed(2)}, fill=${i < barsToFill}`);
+				debugLog(`║   [${i}] x=${x.toFixed(2)}, fill=${i < barsToFill}`);
 			}
 
 			if (i < barsToFill) {
-				const barValue = ((i + 1) / barCount) * 100;
-				const color = this.getColorForValue(barValue);
-
-				ctx.fillStyle = color;
-				ctx.fillRect(x, barY, barWidth, barHeight);
+				const barValue = ((i + 1) / layout.barCount) * 100;
+				ctx.fillStyle = this.getColorForValue(barValue);
+				ctx.fillRect(x, barY, layout.barWidth, barHeight);
 			}
 		}
 
 		if (this.config.debug) {
-			console.log('╚══════════════════════════════════════════════════════════');
+			debugLog('╚══════════════════════════════════════════════════════════');
 		}
 
 		if (this.config.showPercentage) {
-			this.drawPercentageText(width, height, textX, height / 2);
+			this.drawPercentageText(width, height, layout.textX, height / 2);
 		}
 	}
 
 	private drawPercentageText(width: number, height: number, x: number, y: number): void {
-		const ctx = this.ctx;
+		const {ctx} = this;
 		const fontSize = Math.min(width, height) * 0.15;
 
 		ctx.fillStyle = this.config.textColor;

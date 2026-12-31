@@ -1,5 +1,7 @@
 // cpu-history.ts
 
+import {debugLog} from './logger.ts';
+
 export type HistoryChartOptions = {
 	size?: {width: number; height: number} | 'fill';
 	/**
@@ -38,17 +40,17 @@ export type MultiCPUDataPoint = {
 };
 
 export class HistoryChart {
-	private ctx: CanvasRenderingContext2D;
-	private canvas: HTMLCanvasElement;
-	private config: Required<HistoryChartOptions>;
-	private dataPoints: MultiCPUDataPoint[] = [];
+	private readonly ctx: CanvasRenderingContext2D;
+	private readonly canvas: HTMLCanvasElement;
+	private readonly config: Required<HistoryChartOptions>;
+	private readonly dataPoints: MultiCPUDataPoint[] = [];
 	private resizeObserver?: ResizeObserver;
 
 	/**
 	 * @param canvas - Canvas element to render into
 	 * @param options - Configuration options
 	 */
-	constructor(canvas: HTMLCanvasElement, options: HistoryChartOptions = {}) {
+	public constructor(canvas: HTMLCanvasElement, options: HistoryChartOptions = {}) {
 		const ctx = canvas.getContext('2d');
 		if (!ctx) {
 			throw new Error('Failed to get 2D context');
@@ -73,7 +75,7 @@ export class HistoryChart {
 			/* istanbul ignore next -- callback is hard to test */
 			this.resizeObserver = new ResizeObserver(
 				/* istanbul ignore next */ () => {
-					this._onResize();
+					this.onResize();
 				},
 			);
 			this.resizeObserver.observe(this.canvas);
@@ -85,9 +87,9 @@ export class HistoryChart {
 	}
 
 	/* istanbul ignore next -- callback is hard to test */
-	private _onResize(): void {
+	private onResize(): void {
 		if (this.config.debug) {
-			console.log('║ HistoryChart._onResize()');
+			debugLog('║ HistoryChart._onResize()');
 		}
 		this.updateCanvasSize();
 		this.render();
@@ -101,13 +103,13 @@ export class HistoryChart {
 			this.canvas.width = rect.width * dpr;
 			this.canvas.height = rect.height * dpr;
 			if (this.config.debug) {
-				console.log(`║ HistoryChart.updateCanvasSize(): size='fill', rect=${rect.width}x${rect.height}, dpr=${dpr}`);
+				debugLog(`║ HistoryChart.updateCanvasSize(): size='fill', rect=${rect.width}x${rect.height}, dpr=${dpr}`);
 			}
 		} else {
 			this.canvas.width = this.config.size.width * dpr;
 			this.canvas.height = this.config.size.height * dpr;
 			if (this.config.debug) {
-				console.log(`║ HistoryChart.updateCanvasSize(): size=fixed, config=${this.config.size.width}x${this.config.size.height}, dpr=${dpr}`);
+				debugLog(`║ HistoryChart.updateCanvasSize(): size=fixed, config=${this.config.size.width}x${this.config.size.height}, dpr=${dpr}`);
 			}
 		}
 		this.ctx.scale(dpr, dpr);
@@ -127,7 +129,7 @@ export class HistoryChart {
 	 */
 	public updateMulti(dataPoint: MultiCPUDataPoint): void {
 		if (this.config.debug) {
-			console.log(
+			debugLog(
 				`║ HistoryChart.updateMulti(): timestamp=${dataPoint.timestamp}, values=[${dataPoint.values.join(', ')}], currentPoints=${this.dataPoints.length}`,
 			);
 		}
@@ -140,10 +142,10 @@ export class HistoryChart {
 
 	private render(): void {
 		const {width, height} = this.canvas;
-		const ctx = this.ctx;
+		const {ctx} = this;
 
 		if (this.config.debug) {
-			console.log(`║ HistoryChart.render(): canvas=${width}x${height}`);
+			debugLog(`║ HistoryChart.render(): canvas=${width}x${height}`);
 		}
 
 		// Clear
@@ -154,9 +156,11 @@ export class HistoryChart {
 		this.drawGrid(width, height);
 
 		// Draw lines for each CPU
-		const firstPoint = this.dataPoints[0];
+		const [firstPoint] = this.dataPoints;
 		/* v8 ignore next */
-		if (this.dataPoints.length < 2 || !firstPoint) return;
+		if (this.dataPoints.length < 2 || !firstPoint) {
+			return;
+		}
 
 		const cpuCount = firstPoint.values.length;
 		for (let cpuIndex = 0; cpuIndex < cpuCount; cpuIndex++) {
@@ -166,7 +170,7 @@ export class HistoryChart {
 
 	/* istanbul ignore next */
 	private drawGrid(width: number, height: number): void {
-		const ctx = this.ctx;
+		const {ctx} = this;
 		ctx.strokeStyle = this.config.gridColor;
 		ctx.lineWidth = 1;
 
@@ -196,7 +200,7 @@ export class HistoryChart {
 
 	/* istanbul ignore next */
 	private drawCPULine(cpuIndex: number, width: number, height: number): void {
-		const ctx = this.ctx;
+		const {ctx} = this;
 		const points = this.dataPoints;
 		const color = this.config.lineColors[cpuIndex % this.config.lineColors.length] ?? '#00ff00';
 

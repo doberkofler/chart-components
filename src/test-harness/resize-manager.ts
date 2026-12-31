@@ -1,4 +1,5 @@
-import type {ContainerSize} from './types';
+import {debugLog} from '../lib/logger.ts';
+import {type ContainerSize} from './types';
 import {MIN_CONTAINER_SIZE} from './constants.ts';
 
 /**
@@ -6,56 +7,117 @@ import {MIN_CONTAINER_SIZE} from './constants.ts';
  */
 export type ResizeDirection = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
 
-/**
- * Debug logging function that respects the debug flag
- *
- * @param debug - Whether debug output is enabled
- * @param args - Arguments to pass to console.log
- */
-const debugLog = (debug: boolean, ...args: unknown[]): void => {
-	// v8 ignore nextline
-	if (debug) console.log(...args);
+type ResizeVerticalOptions = {
+	dy: number;
+	adjustTop: boolean;
+	minSize: number;
+	startHeight: number;
+	startTop: number;
+	host: HTMLElement;
+};
+
+type ResizeHorizontalOptions = {
+	dx: number;
+	adjustLeft: boolean;
+	minSize: number;
+	startWidth: number;
+	startLeft: number;
+	host: HTMLElement;
+};
+
+type ResizeManagerState = {
+	activeChartType: string;
+	containerSizes: Record<string, ContainerSize>;
+};
+
+type ResizeAxis = {
+	sign: 1 | -1;
+	adjust: boolean;
+};
+
+type ResizeDirectionSpec = {
+	vertical?: ResizeAxis;
+	horizontal?: ResizeAxis;
+};
+
+type ResizeGeometry = {
+	minSize: number;
+	startWidth: number;
+	startHeight: number;
+	startLeft: number;
+	startTop: number;
+	host: HTMLElement;
+};
+
+const HANDLES: readonly ResizeDirection[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
+
+const RESIZE_DIRECTIONS: Readonly<Record<ResizeDirection, ResizeDirectionSpec>> = {
+	n: {vertical: {sign: -1, adjust: true}},
+	s: {vertical: {sign: 1, adjust: false}},
+	e: {horizontal: {sign: 1, adjust: false}},
+	w: {horizontal: {sign: -1, adjust: true}},
+	ne: {vertical: {sign: -1, adjust: true}, horizontal: {sign: 1, adjust: false}},
+	nw: {vertical: {sign: -1, adjust: true}, horizontal: {sign: -1, adjust: true}},
+	se: {vertical: {sign: 1, adjust: false}, horizontal: {sign: 1, adjust: false}},
+	sw: {vertical: {sign: 1, adjust: false}, horizontal: {sign: -1, adjust: true}},
 };
 
 /**
  * Resizes a container vertically based on handle position and drag delta
  *
- * @param dyVal - Vertical delta in pixels (positive = grow)
- * @param adjustTop - Whether to adjust the top position (true for north handles)
- * @param minSize - Minimum allowed size in pixels
- * @param startHeight - Original container height at drag start
- * @param startTop - Original top position at drag start
- * @param host - The container element being resized
+ * @param options - Drag delta, handle behavior, geometry and host element
  */
-export function resizeVertical(dyVal: number, adjustTop: boolean, minSize: number, startHeight: number, startTop: number, host: HTMLElement): void {
-	const newHeight = startHeight + dyVal;
+export const resizeVertical = (options: ResizeVerticalOptions): void => {
+	const {dy, adjustTop, minSize, startHeight, startTop, host} = options;
+	const newHeight = startHeight + dy;
 	if (newHeight >= minSize) {
 		host.style.height = `${newHeight}px`;
 		if (adjustTop) {
-			host.style.top = `${startTop - dyVal}px`;
+			host.style.top = `${startTop - dy}px`;
 		}
 	}
-}
+};
 
 /**
  * Resizes a container horizontally based on handle position and drag delta
  *
- * @param dxVal - Horizontal delta in pixels (positive = grow)
- * @param adjustLeft - Whether to adjust the left position (true for west handles)
- * @param minSize - Minimum allowed size in pixels
- * @param startWidth - Original container width at drag start
- * @param startLeft - Original left position at drag start
- * @param host - The container element being resized
+ * @param options - Drag delta, handle behavior, geometry and host element
  */
-export function resizeHorizontal(dxVal: number, adjustLeft: boolean, minSize: number, startWidth: number, startLeft: number, host: HTMLElement): void {
-	const newWidth = startWidth + dxVal;
+export const resizeHorizontal = (options: ResizeHorizontalOptions): void => {
+	const {dx, adjustLeft, minSize, startWidth, startLeft, host} = options;
+	const newWidth = startWidth + dx;
 	if (newWidth >= minSize) {
 		host.style.width = `${newWidth}px`;
 		if (adjustLeft) {
-			host.style.left = `${startLeft - dxVal}px`;
+			host.style.left = `${startLeft - dx}px`;
 		}
 	}
-}
+};
+
+const applyDirection = (direction: ResizeDirection, dx: number, dy: number, geometry: ResizeGeometry): void => {
+	const {vertical, horizontal} = RESIZE_DIRECTIONS[direction];
+
+	if (vertical) {
+		resizeVertical({
+			dy: vertical.sign * dy,
+			adjustTop: vertical.adjust,
+			minSize: geometry.minSize,
+			startHeight: geometry.startHeight,
+			startTop: geometry.startTop,
+			host: geometry.host,
+		});
+	}
+	if (horizontal) {
+		resizeHorizontal({
+			dx: horizontal.sign * dx,
+			adjustLeft: horizontal.adjust,
+			minSize: geometry.minSize,
+			startWidth: geometry.startWidth,
+			startLeft: geometry.startLeft,
+			host: geometry.host,
+		});
+	}
+};
 
 /**
  * Sets up resize handles on a container element with 8-directional resizing
@@ -66,12 +128,7 @@ export function resizeHorizontal(dxVal: number, adjustLeft: boolean, minSize: nu
  * @param debug - Whether debug logging is enabled
  * @returns Cleanup function that removes event listeners and disconnect observers
  */
-export function setupResizeHandles(
-	host: HTMLElement,
-	getState: () => {activeChartType: string; containerSizes: Record<string, ContainerSize>},
-	debug: boolean,
-): () => void {
-	const handles: ResizeDirection[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
+export const setupResizeHandles = (host: HTMLElement, getState: () => ResizeManagerState, debug: boolean): (() => void) => {
 	let activeHandle: ResizeDirection | undefined;
 	let startX = 0;
 	let startY = 0;
@@ -80,85 +137,43 @@ export function setupResizeHandles(
 	let startLeft = 0;
 	let startTop = 0;
 
-	for (const handle of handles) {
-		const el = document.createElement('div');
-		el.className = `resize-handle resize-handle-${handle}`;
-		el.dataset.handle = handle;
-		host.append(el);
+	const saveContainerSize = (): void => {
+		const state = getState();
+		state.containerSizes[state.activeChartType] = {
+			width: host.style.width,
+			height: host.style.height,
+			top: host.style.top,
+			left: host.style.left,
+		};
+	};
 
-		el.addEventListener('mousedown', (e) => {
-			e.preventDefault();
-			e.stopPropagation();
-			activeHandle = handle;
-			startX = e.clientX;
-			startY = e.clientY;
-			startWidth = host.offsetWidth;
-			startHeight = host.offsetHeight;
-			startLeft = host.offsetLeft;
-			startTop = host.offsetTop;
-			host.classList.add('resizing');
-		});
-	}
-
-	const applyResize = (dx: number, dy: number): void => {
-		if (!activeHandle) return;
-
-		// v8 ignore nextline
-		debugLog(debug, `[Debug Resize] Handle: ${activeHandle}, dx: ${dx}, dy: ${dy}`);
-		// v8 ignore nextline
-		debugLog(debug, `[Debug Resize] Start: ${startWidth}x${startHeight} at (${startLeft}, ${startTop})`);
-
-		switch (activeHandle) {
-			case 'n':
-				resizeVertical(-dy, true, MIN_CONTAINER_SIZE, startHeight, startTop, host);
-				break;
-			case 's':
-				resizeVertical(dy, false, MIN_CONTAINER_SIZE, startHeight, startTop, host);
-				break;
-			case 'e':
-				resizeHorizontal(dx, false, MIN_CONTAINER_SIZE, startWidth, startLeft, host);
-				break;
-			case 'w':
-				resizeHorizontal(-dx, true, MIN_CONTAINER_SIZE, startWidth, startLeft, host);
-				break;
-			case 'ne':
-				resizeVertical(-dy, true, MIN_CONTAINER_SIZE, startHeight, startTop, host);
-				resizeHorizontal(dx, false, MIN_CONTAINER_SIZE, startWidth, startLeft, host);
-				break;
-			case 'nw':
-				resizeVertical(-dy, true, MIN_CONTAINER_SIZE, startHeight, startTop, host);
-				resizeHorizontal(-dx, true, MIN_CONTAINER_SIZE, startWidth, startLeft, host);
-				break;
-			case 'se':
-				resizeVertical(dy, false, MIN_CONTAINER_SIZE, startHeight, startTop, host);
-				resizeHorizontal(dx, false, MIN_CONTAINER_SIZE, startWidth, startLeft, host);
-				break;
-			case 'sw':
-				resizeVertical(dy, false, MIN_CONTAINER_SIZE, startHeight, startTop, host);
-				resizeHorizontal(-dx, true, MIN_CONTAINER_SIZE, startWidth, startLeft, host);
-				break;
-			default:
-				break;
+	const applyResize = (handle: ResizeDirection, dx: number, dy: number): void => {
+		if (debug) {
+			debugLog(`[Debug Resize] Handle: ${handle}, dx: ${dx}, dy: ${dy}`);
+			debugLog(`[Debug Resize] Start: ${startWidth}x${startHeight} at (${startLeft}, ${startTop})`);
 		}
+
+		applyDirection(handle, dx, dy, {
+			minSize: MIN_CONTAINER_SIZE,
+			startWidth,
+			startHeight,
+			startLeft,
+			startTop,
+			host,
+		});
 	};
 
 	const endResize = (): void => {
 		if (activeHandle) {
 			activeHandle = undefined;
 			host.classList.remove('resizing');
-			const state = getState();
-			state.containerSizes[state.activeChartType] = {
-				width: host.style.width,
-				height: host.style.height,
-				top: host.style.top,
-				left: host.style.left,
-			};
+			saveContainerSize();
 		}
 	};
 
-	const onMouseMove = (e: MouseEvent): void => {
-		if (activeHandle) {
-			applyResize(e.clientX - startX, e.clientY - startY);
+	const onMouseMove = (event: MouseEvent): void => {
+		if (activeHandle !== undefined) {
+			applyResize(activeHandle, event.clientX - startX, event.clientY - startY);
 		}
 	};
 
@@ -166,28 +181,46 @@ export function setupResizeHandles(
 		endResize();
 	};
 
+	const registerHandle = (handle: ResizeDirection): void => {
+		const element = document.createElement('div');
+		element.className = `resize-handle resize-handle-${handle}`;
+		element.dataset['handle'] = handle;
+		host.append(element);
+
+		element.addEventListener('mousedown', (event) => {
+			event.preventDefault();
+			event.stopPropagation();
+			activeHandle = handle;
+			startX = event.clientX;
+			startY = event.clientY;
+			startWidth = host.offsetWidth;
+			startHeight = host.offsetHeight;
+			startLeft = host.offsetLeft;
+			startTop = host.offsetTop;
+			host.classList.add('resizing');
+		});
+	};
+
+	for (const handle of HANDLES) {
+		registerHandle(handle);
+	}
+
 	document.addEventListener('mousemove', onMouseMove);
 	document.addEventListener('mouseup', onMouseUp);
 
-	const ro = new ResizeObserver(() => {
+	const resizeObserver = new ResizeObserver(() => {
 		if (!host.classList.contains('resizing')) {
-			const state = getState();
-			state.containerSizes[state.activeChartType] = {
-				width: host.style.width,
-				height: host.style.height,
-				top: host.style.top,
-				left: host.style.left,
-			};
+			saveContainerSize();
 		}
 	});
-	ro.observe(host);
+	resizeObserver.observe(host);
 
 	return () => {
 		document.removeEventListener('mousemove', onMouseMove);
 		document.removeEventListener('mouseup', onMouseUp);
-		ro.disconnect();
-		for (const el of host.querySelectorAll('.resize-handle')) {
-			el.remove();
+		resizeObserver.disconnect();
+		for (const element of host.querySelectorAll('.resize-handle')) {
+			element.remove();
 		}
 	};
-}
+};

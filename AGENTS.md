@@ -4,77 +4,101 @@ This document provides instructions for agentic coding agents operating in this 
 
 ## Commands
 
-### Build & Typecheck
-- **Typecheck:** `npm run typecheck` (Runs `tsc --noEmit`)
-- **Build:** `npm run build` (Vite build + typecheck)
-- **Preview build:** `npm run preview`
+Use pnpm for all dependency management and scripts.
 
-### Lint & Format
-- **Lint:** `npm run lint` (Runs `eslint --no-cache .`)
-- **Format:** `npm run format` (Runs `prettier --write .`)
-- **Check Format:** `npm run format:check`
+### Build & Typecheck
+
+- **Install:** `pnpm install --frozen-lockfile`
+- **Typecheck:** `pnpm run typecheck` (runs `tsc --noEmit` and `tsc -p tsconfig.test.json`)
+- **Build:** `pnpm run build` (Vite bundle and TypeScript declarations)
+- **Preview build:** `pnpm run preview`
+
+### Lint, Knip & Format
+
+- **Lint:** `pnpm run lint` (runs `oxlint` with type-aware linting)
+- **Knip:** `pnpm run knip` (unused files, exports, and dependencies)
+- **Format:** `pnpm run format` (runs `oxfmt --write`)
+- **Format check:** `pnpm run format:check` (runs `oxfmt --check`)
 
 ### Test
-This project uses **Vitest** for testing.
-- **Run all tests:** `npm run test`
-- **Run a single test file:** `npx vitest run path/to/file.test.ts`
-- **Watch mode:** `npx vitest path/to/file.test.ts`
-- **Coverage:** `npm run test:coverage`
-- **UI Mode:** `npm run test:ui`
-- **100% Coverage Required:** All tests must maintain 100% statement coverage. CI will fail if coverage drops below 100%.
 
-### CI/CD
-- **Full Check:** `npm run ci` runs typechecking, linting, format checks, and tests with coverage. Ensure this passes before submitting.
+This project uses **Vitest 5** with browser mode in headless Chromium via Playwright.
+
+- **Install test browser:** `pnpm exec playwright install chromium` (CI uses `--with-deps`)
+- **Run all tests:** `pnpm run test`
+- **Run a single test file:** `pnpm exec vitest run path/to/file.test.ts`
+- **Watch mode:** `pnpm exec vitest path/to/file.test.ts`
+- **Coverage:** `pnpm run test:coverage`
+- **UI Mode:** `pnpm run test:ui`
+
+Coverage thresholds are 90% statements, 90% lines, 90% functions, and 75% branches.
+
+### Verification
+
+- **Full check:** `pnpm run verify` runs typecheck, lint, knip, format check, build, and tests with coverage. Ensure this passes before submitting.
 
 ---
 
 ## Code Style Guidelines
 
 ### Types & Naming
-- **Use `type` instead of `interface`:** Strictly enforced by ESLint (`@typescript-eslint/consistent-type-definitions`).
-- **Naming Conventions:**
-  - Files: `kebab-case.ts` (e.g., `chart.ts`).
-  - Classes: `PascalCase` (e.g., `NTChart`).
-  - Variables/Functions: `camelCase`.
-  - Private members: Prefix with `_` (e.g., `private _resize()`).
-  - Constants: `UPPER_SNAKE_CASE` or `camelCase` for values.
-- **Strict Typing:** Avoid `any`. The project uses `strictTypeChecked` and `stylisticTypeChecked` rules.
-- **Unused Variables:** Prefix unused variables or arguments with `_` or `Reference` to satisfy linting rules.
+
+- **Use `type` instead of `interface`:** Enforced by Oxlint (`typescript/consistent-type-definitions`).
+- **Naming conventions:**
+  - Files: `kebab-case.ts` for logic, `PascalCase.ts` for components/classes (e.g., `NTChart.ts`).
+  - Classes: `PascalCase`.
+  - Variables and functions: `camelCase`.
+  - Constants: `camelCase` for local values, `UPPER_SNAKE_CASE` for module constants.
+  - Private members: use TypeScript `private`; do not prefix identifiers with `_`.
+- **Strict typing:** Avoid `any` and unsafe type operations.
+- **Explicit accessibility:** Mark class members explicitly (`public`, `private`).
+- **Unused variables:** Prefix intentionally unused parameters with `_`.
 
 ### Imports
-- **ES Modules:** The project uses `"type": "module"` in package.json.
-- **Organization:** Group standard library imports first, followed by third-party, then local modules.
-- **Sort imports:** Prettier handles import sorting automatically.
+
+- **ES modules:** The project uses `"type": "module"` in `package.json`.
+- **Inline type specifiers:** Use `import {type Foo, bar} from './module'`; avoid separate `import type` statements.
+- **Named exports only:** Do not use default exports.
 
 ### Formatting
-- **Prettier Configuration** (`.prettierrc.json`):
-  - `printWidth`: 160 characters
-  - `useTabs`: true (tabs for indentation)
-  - `singleQuote`: true (single quotes preferred)
-  - `bracketSpacing`: false (no spaces inside object literals)
-  - `endOfLine`: auto
-- **Line endings:** Let Git handle line endings automatically (`endOfLine: auto`).
-- **No comments:** Do not add comments unless explicitly requested by the user.
+
+Oxfmt is the sole formatter (`.oxfmt` configuration in `oxfmt.config.ts` inherits `oxc.config.ts`):
+
+- `printWidth`: 160
+- `useTabs`: true
+- `singleQuote`: true
+- `bracketSpacing`: false
+- CSS files use double quotes
 
 ### TypeScript Strictness
-The project enforces strict TypeScript settings (`tsconfig.json`):
-- `strict: true` (enables all strict type-checking options)
-- `noImplicitAny: true`
-- `strictNullChecks: true`
-- `noUncheckedIndexedAccess: true`
-- `useUnknownInCatchVariables: true`
+
+The project enforces strict TypeScript settings (`tsconfig.json`), including:
+
+- `strict: true`
 - `noUnusedLocals: true`
 - `noUnusedParameters: true`
+- `noImplicitReturns: true`
+- `noFallthroughCasesInSwitch: true`
+- `noUncheckedIndexedAccess: true`
+- `noImplicitOverride: true`
+- `noPropertyAccessFromIndexSignature: true`
 - `exactOptionalPropertyTypes: true`
+- `allowUnreachableCode: false`
+- `allowUnusedLabels: false`
+- `forceConsistentCasingInFileNames: true`
+
+`tsconfig.json` covers browser source; `tsconfig.test.json` covers tests and configuration files; `tsconfig.build.json` emits declarations into `dist/`.
 
 ### Error Handling
+
 - Throw descriptive `Error` objects for unexpected states (e.g., `throw new Error('Failed to get 2D context')`).
-- Use `try...catch` for async operations or potentially failing DOM APIs.
-- Handle promise rejections properly (`@typescript-eslint/no-floating-promises` is enforced).
+- Use `try...catch` for potentially failing parsing or DOM operations.
+- Handle promise rejections properly (`promise/*` rules are enforced).
 
 ### JSDoc
-- Use JSDoc for classes and public methods.
-- Omit types in JSDoc (`jsdoc/no-types` is enabled) as they are redundant with TypeScript.
+
+- Use JSDoc for classes, public methods, and exported functions.
+- Omit types in JSDoc (`jsdoc/require-param-type` and `jsdoc/require-returns-type` are disabled) because TypeScript supplies them.
 - Focus on describing *why* and *what* the parameters do.
 - Keep descriptions concise and meaningful.
 
@@ -83,16 +107,20 @@ The project enforces strict TypeScript settings (`tsconfig.json`):
 ## Architecture
 
 ### Component Structure
-- **Core Logic:** The main chart logic resides in `src/cpu-chart.ts` (internal module).
-- **Public API:** `src/NTChart.ts` exports the `NTChart` class for public use.
-- **Sub-components:** `src/RealTimeGauge.ts` and `src/HistoryChart.ts` for specialized rendering.
+
+- **Public API:** `src/lib/NTChart.ts` exports the `NTChart` class; the package entry builds to `dist/chart.js` and `dist/NTChart.d.ts`.
+- **Sub-components:** `src/lib/RealTimeGauge.ts` and `src/lib/HistoryChart.ts` provide specialized rendering.
+- **Logger adapter:** `src/lib/logger.ts` is the single console boundary for debug and warning output.
+- **Browser harness:** `src/test-harness/` wires the chart components into the demo page (`index.html`).
 
 ### Canvas Rendering
-- Uses HTML5 Canvas API for rendering.
+
+- Uses the HTML5 Canvas API for rendering.
 - **High-DPI support:** Scale the context with `devicePixelRatio` for sharp rendering on retina displays.
 - **Device pixel ratio formula:** `width * devicePixelRatio` for canvas dimensions and context scaling.
 
 ### DOM Integration
+
 - `NTChart` takes an existing `HTMLCanvasElement` (not a container div).
 - The class manages the canvas element but does not create it.
 
@@ -101,74 +129,76 @@ The project enforces strict TypeScript settings (`tsconfig.json`):
 ## Testing Patterns
 
 ### Test Files
-- Location: `tests/` directory with the `.test.ts` suffix.
+
+- Location: `tests/` directory mirroring `src/` with the `.test.ts` suffix.
 - Naming: `ComponentName.test.ts` (e.g., `NTChart.test.ts`).
 
 ### Test Setup
-- Use `vitest` for unit and component testing.
-- DOM mocking: `vitest-canvas-mock` is available for canvas-related tests.
-- JSDOM is configured for DOM manipulation tests.
+
+- Use Vitest 5 with browser mode (headless Chromium via `@vitest/browser-playwright`).
+- Assertions and mocks use explicit Vitest imports.
 
 ### DOM Tests
-- Ensure proper cleanup after each test: `document.body.innerHTML = ''` in `afterEach`.
-- Reset timers/mocks between tests if using time-dependent code.
+
+- Clean up after each test: `document.body.innerHTML = ''` and `localStorage.clear()` where applicable.
+- Reset mocks and timers between tests when using time-dependent code.
 
 ### Testing Private Members
-- Access private class members using: `(instance as unknown as AnyType)` to bypass TypeScript visibility checks.
-- Example: `(chart as unknown as { _resize: () => void })._resize()`
+
+- Access private class members via a typed cast when behavior is only observable internally:
+  `(chart as unknown as {resize: () => void}).resize()`
 
 ### Mocking
+
 - Use `vi.spyOn` for method spying.
-- Use `vi.mock` for module mocking.
-- Mock native APIs (e.g., `requestAnimationFrame`, `devicePixelRatio`) as needed.
+- Use `vi.mock` for module mocking and typed `vi.fn<Signature>()` for mock functions.
 
 ---
 
-## ESLint Configuration
+## Tooling Configuration
 
-### Key Rules Enforced
-- `@typescript-eslint/consistent-type-definitions`: Use `type` over `interface`
-- `@typescript-eslint/no-explicit-any`: No `any` type allowed
-- `@typescript-eslint/no-unused-vars`: Variables must be used or prefixed with `_`
-- `jsdoc/no-types`: Omit types in JSDoc comments
-- `promise/always-return`: Ensure promises always return in test files
-
-### Ignored Patterns
-- `node_modules/`, `coverage/`, `dist/` directories are ignored by ESLint
-- Config files and test files have some rules relaxed
-
----
-
-## Cursor/Copilot Rules
-(No specific `.cursorrules`, `.cursor/rules/`, or `.github/copilot-instructions.md` were found in this repository. Follow the guidelines above.)
+- **`oxc.config.ts`:** Shared strict Oxlint and Oxfmt baseline (correctness, nursery, pedantic, perf, restriction, style, suspicious categories; type-aware linting and type checking enabled; complexity limits).
+- **`oxlint.config.ts`:** Project-specific overrides. Approved exceptions:
+  - `src/lib/logger.ts` disables `eslint/no-console` because it is the single logger adapter for debug output.
+  - Test files disable Vitest padding aggregate rules and `eslint/max-lines-per-function`, because a `describe` callback is a container for independent test cases and file size remains bounded by `eslint/max-lines`.
+- **`oxfmt.config.ts`:** Project-specific Oxfmt overrides.
+- **`knip.config.ts`:** Entry points, project files, and test configuration for unused-code analysis.
+- **`vitest.config.ts`:** Browser test configuration, V8 coverage, and thresholds.
+- **`vite.config.ts`:** Library build configuration; declarations are emitted by `tsc -p tsconfig.build.json`.
 
 ---
 
 ## Development Notes
 
 ### Node Version
-- Requires Node.js >= 24.0.0
+
+- Package engines: Node.js >= 24.0.0.
+- Development runtime and CI: Node.js 26.
 
 ### Project Structure
-```
-├── src/
-│   ├── NTChart.ts          # Main exported class
-│   ├── RealTimeGauge.ts    # Real-time gauge component
-│   ├── HistoryChart.ts     # History chart component
-│   └── test-harness.ts     # Testing utilities
-├── tests/
-│   ├── NTChart.test.ts
-│   ├── RealTimeGauge.test.ts
-│   └── HistoryChart.test.ts
-├── dist/                   # Build output (generated)
-├── coverage/               # Test coverage (generated)
-├── eslint.config.js
-├── tsconfig.json
-├── .prettierrc.json
-└── vite.config.ts
+
+```text
+src/
+  lib/
+    NTChart.ts
+    RealTimeGauge.ts
+    HistoryChart.ts
+    logger.ts
+  test-harness/
+    index.ts
+    chart-factory.ts
+    event-handlers.ts
+    resize-manager.ts
+    state.ts
+    types.ts
+    constants.ts
+tests/
+  lib/
+  test-harness/
 ```
 
 ### Quick Reference
-- Run full CI check: `npm run ci`
-- Fix formatting: `npm run format`
-- Add new feature: Create component in `src/`, tests in `tests/`, export from `NTChart.ts`
+
+- Run full verification: `pnpm run verify`
+- Fix formatting: `pnpm run format`
+- Add new feature: create component logic in `src/lib/`, tests in `tests/`, and export from `NTChart.ts` when public.

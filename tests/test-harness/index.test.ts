@@ -36,13 +36,15 @@ describe('index', () => {
 
 		it('should have nav items for all chart types', () => {
 			const navItems = document.querySelectorAll('.nav-item');
-			expect(navItems.length).toBe(3);
+
+			expect(navItems).toHaveLength(3);
 		});
 	});
 
 	describe('StateManager integration', () => {
 		it('should initialize with defaults', () => {
 			const stateManager = new StateManager();
+
 			expect(stateManager.state.activeChartType).toBe('cpu-gauge');
 			expect(stateManager.state.interval).toBe(1000);
 			expect(stateManager.state.globalDebug).toBe(false);
@@ -71,39 +73,39 @@ describe('index', () => {
 
 	describe('event handler exports', () => {
 		it('should export handleSizeInput', () => {
-			expect(typeof handlers.handleSizeInput).toBe('function');
+			expect(handlers.handleSizeInput).toBeTypeOf('function');
 		});
 
 		it('should export updateDataDisplay', () => {
-			expect(typeof handlers.updateDataDisplay).toBe('function');
+			expect(handlers.updateDataDisplay).toBeTypeOf('function');
 		});
 
 		it('should export addDataPoint', () => {
-			expect(typeof handlers.addDataPoint).toBe('function');
+			expect(handlers.addDataPoint).toBeTypeOf('function');
 		});
 
 		it('should export handleIntervalChange', () => {
-			expect(typeof handlers.handleIntervalChange).toBe('function');
+			expect(handlers.handleIntervalChange).toBeTypeOf('function');
 		});
 
 		it('should export handleDebugToggle', () => {
-			expect(typeof handlers.handleDebugToggle).toBe('function');
+			expect(handlers.handleDebugToggle).toBeTypeOf('function');
 		});
 
 		it('should export handleSettingsChange', () => {
-			expect(typeof handlers.handleSettingsChange).toBe('function');
+			expect(handlers.handleSettingsChange).toBeTypeOf('function');
 		});
 
 		it('should export handleNavClick', () => {
-			expect(typeof handlers.handleNavClick).toBe('function');
+			expect(handlers.handleNavClick).toBeTypeOf('function');
 		});
 
 		it('should export handleToggle', () => {
-			expect(typeof handlers.handleToggle).toBe('function');
+			expect(handlers.handleToggle).toBeTypeOf('function');
 		});
 
 		it('should export handleReset', () => {
-			expect(typeof handlers.handleReset).toBe('function');
+			expect(handlers.handleReset).toBeTypeOf('function');
 		});
 	});
 });
